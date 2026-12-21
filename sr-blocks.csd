@@ -1,5 +1,5 @@
 <CsoundSynthesizer>
-; Used to imitate Dolby SR block by block: recording, imitated tape, playback.
+; Used to imitate Dolby SR block by block: recording, then playback, of a whole file.
 ; Run it through sr-blocks.sh.
 ;
 ; Sources: [P] R. Dolby, "The Spectral Recording Process", JAES 35/3, 1987
@@ -377,27 +377,7 @@ opcode Record, k, ki
   xout ky
 endop
 
-; ================= 2. TAPE =================
-; Soft overload, 3% distortion about 10 dB above reference (Ampex 456 spec sheet
-; figure). Treble is boosted before and cut by the same amount after, so treble
-; overloads first. No hiss, bass bump or speed wobble.
-opcode TapeStage, k, ki
-  kx, ibase xin
-  gkN = ibase
-  gkSave = 1
-  im = 0.8                             ; extra treble: gain 1.8 at the top
-  iG = tan($M_PI * 9000 / sr) / (1 + tan($M_PI * 9000 / sr))
-  ktop = ampdbfs(-5.5)
-  khigh HP kx, 9000
-  kup = kx + im * khigh
-  kclip = ktop * tanh(kup / ktop)
-  knd, ks Keep                         ; exact inverse of the treble boost
-  kdown = (kclip + im * (1 - iG) * ks) / (1 + im * (1 - iG))
-  Store knd, ks + 2 * iG * (kdown - ks)
-  xout kdown
-endop
-
-; ================= 3. PLAYBACK =================
+; ================= 2. PLAYBACK =================
 ; For one sample the encoder is "output = a * input + b". Try input 0 and input 1
 ; without saving, solve for the input, then run it once more and save.
 opcode Playback, k, ki
@@ -415,29 +395,31 @@ opcode Playback, k, ki
 endop
 
 ; p4 = stereo file at the file rate
-; p5 = what to run: 0 recording only, 1 recording + tape + playback,
-;      2 recording + playback (check: must give the input back)
-;      3 playback only (for a tape that was already recorded with SR)
+
+; Instrument 1 is the whole process, recording and then playback. Nothing sits in
+; between, so the output is the input again (to rounding errors). This is how the
+; code is checked.
 instr 1
   aL, aR diskin2 p4, 1
   kL downsamp aL
   kR downsamp aR
-  imode = p5
-  if imode == 3 then
-    kyL = kL
-    kyR = kR
-  else
-    kyL Record kL, 0
-    kyR Record kR, 1000
-  endif
-  if imode == 1 then
-    kyL TapeStage kyL, 3900
-    kyR TapeStage kyR, 3950
-  endif
-  if imode != 0 then
-    kyL Playback kyL, 2000
-    kyR Playback kyR, 3000
-  endif
+  kyL Record kL, 0                         ; 1. recording
+  kyR Record kR, 1000
+  kyL Playback kyL, 2000                   ; 2. playback
+  kyR Playback kyR, 3000
+  aoutL upsamp kyL
+  aoutR upsamp kyR
+  outs aoutL, aoutR
+endin
+
+; Instrument 2 is only the recording half. Only sr-blocks-check.py uses it, to
+; compare the recorded signal with the graphs in the paper.
+instr 2
+  aL, aR diskin2 p4, 1
+  kL downsamp aL
+  kR downsamp aR
+  kyL Record kL, 0
+  kyR Record kR, 1000
   aoutL upsamp kyL
   aoutR upsamp kyR
   outs aoutL, aoutR

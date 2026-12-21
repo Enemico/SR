@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as work:
     open(f"{work}/o.orc", "w").write(
         text.split("<CsInstruments>\n")[1].split("</CsInstruments>")[0])
     open(f"{work}/s.sco", "w").write(
-        f'i1 0 {len(fit.TESTS) * fit.SEG} "{work}/tests.wav" 0\ne\n')
+        f'i2 0 {len(fit.TESTS) * fit.SEG} "{work}/tests.wav"\ne\n')
     subprocess.run(["csound", "-d", "-m0", "-h", "-f", "-r", str(fit.RATE), "-k", str(fit.RATE), "-o", f"{work}/out.raw",
                     f"{work}/o.orc", f"{work}/s.sco"], check=True, capture_output=True)
     out = array("f", open(f"{work}/out.raw", "rb").read())[0::2]

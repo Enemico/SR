@@ -17,67 +17,57 @@ loud sound covers them. Playback lowers them by the same amount. With nothing
 between the two halves the result is the original. Tape noise that arrives in
 between is lowered by playback, and that is the point of SR.
 
-`sr-blocks.csd` has both halves. Each part of Dolby's block diagrams (figures 1
-and 8 to 11 of the 1987 paper) is one opcode. The files are processed at their
-own sample rate. Nothing is resampled.
+`sr-blocks.csd` has both halves, as two functions (`Record` and `Playback`).
+Each part of Dolby's block diagrams (figures 1 and 8 to 11 of the 1987 paper) is
+one opcode. The script always runs the whole process, recording and then
+playback, on a file. The files are processed at their own sample rate. Nothing is
+resampled.
 
-Important: playback only removes noise from a tape that was recorded with SR. On a
-tape recorded without SR, playback does not remove noise. It only changes the
-sound.
+Important: there is no tape and no tape imitation in the chain. With nothing
+between the two halves, the result sounds the same as the input (it differs only by
+rounding errors, about 1e-15 in the tests). So listening to the result only
+shows that the process does not damage the sound. It becomes useful when something
+sits between the halves, such as real tape noise, which playback lowers. Playback
+only removes noise from a tape that was recorded with SR.
 
 ## Requirements
 
 Tested on Linux (Ubuntu kernel) with Csound 6.18.
 
 ```
-sudo apt install csound ffmpeg bc python3
+sudo apt install csound ffmpeg python3
 ```
 
 - `csound` runs the processing.
 - `ffmpeg` (it brings `ffprobe`) reads any audio file and turns it into a float WAV.
-- `bc` is used by the shell script for the level arithmetic.
 - `python3` is only needed for the two checking scripts.
 
 ## How to run
 
 ```
-./sr-blocks.sh MODE DRIVE file.wav [more files]
+./sr-blocks.sh file.wav [more files]
 ```
 
-The result is written next to the input as `file-blocksMODE+DRIVE.wav`. The input
-is never changed. If the output file already exists, that input is skipped.
-The output is a stereo 32-bit float WAV with the same sample rate as the input.
+The result is written next to the input as `file-sr.wav`. The input is never
+changed. If the output file already exists, that input is skipped. The output is a
+stereo 32-bit float WAV with the same sample rate as the input. Any file that
+ffmpeg can read works as input, and a mono file is made stereo.
 
-MODE:
-
-- `0` recording only. This is what the signal looks like on tape.
-- `1` recording, an imitated tape, playback. The tape only rounds off loud
-  peaks, mostly at high frequencies. It adds no hiss.
-- `2` check. Recording and playback with no tape. The output must equal the input.
-- `3` playback only. For a tape that was already recorded with SR.
-
-DRIVE is how many dB harder than "average level at zero" the signal is pushed. It
-only changes the sound in mode 1. The input is first lowered by 8 dB, which puts
-the average of a loud MP3 on the assumed reference level (-20 dBFS), then DRIVE
-is added. The level is put back at the end.
+The input is first lowered by 8 dB, which puts the average of a loud MP3 on the
+assumed reference level of the tape (-20 dBFS). The level is put back at the end.
 
 Examples:
 
 ```
-./sr-blocks.sh 2 0 song.wav      # check: song-blocks2+0.wav should equal song.wav
-./sr-blocks.sh 0 0 song.wav      # recording only: song-blocks0+0.wav
-./sr-blocks.sh 1 0 song.wav      # record, tape, playback at normal level
-./sr-blocks.sh 1 6 song.wav      # same, tape driven 6 dB harder
-./sr-blocks.sh 3 0 tape.wav      # decode a transfer of an SR tape: tape-blocks3+0.wav
-./sr-blocks.sh 2 0 a.wav b.wav   # several files, one after the other
+./sr-blocks.sh song.wav            # writes song-sr.wav
+./sr-blocks.sh a.wav b.mp3 c.flac  # several files, one after the other
 ```
 
-Speed on one core (Intel i7-6820HQ), measured: recording only (mode 0) takes about
-2.3 seconds per second of audio, and the check (mode 2) about 10 seconds per second
-of audio, so a 5 minute file takes about 50 minutes in mode 2. Modes 1 and 3 were
-not timed. Playback is slower than recording because it runs the whole encoder
-three times per sample, to find the input that gives the signal it was handed. Profiling showed that the time is spent in Csound's own loop over the
-many small steps, not in the filter arithmetic.
+Speed on one core (Intel i7-6820HQ), measured: about 10 seconds of work per second
+of audio, so a 5 minute file takes about 50 minutes. Playback is the slow half,
+because it runs the whole encoder three times per sample, to find the input that
+gives the signal it was handed. Profiling showed that the time is spent in
+Csound's own loop over the many small steps, not in the filter arithmetic.
 
 ### Checking against Dolby's graphs
 
@@ -85,7 +75,8 @@ many small steps, not in the filter arithmetic.
 python3 sr-blocks-check.py
 ```
 
-It plays test tones through the recording half and compares the result with 52
+It plays test tones through the recording half only (instrument 2 of the `.csd`,
+which exists only for this check) and compares the result with 52
 values read by eye from the graphs in figures 12 to 16 of the paper. It takes a
 few minutes. At 44.1 kHz the average difference is about 3.7 dB, and the worst
 point is 14 dB off (a 3 kHz tone at 0 dB, read at 10 kHz: the paper has 3.0 dB,
@@ -131,7 +122,9 @@ third-octave bands, after setting all files to the same loudness.
    piece must restart its filters from zero, so the result is only approximately
    what one continuous run gives. This is not real parallelisation.
 8. Tried a tube compressor and a bass-narrowing elliptical filter between the
-   halves, for a vinyl pressing. Both were removed. They are not part of SR.
+   halves, for a vinyl pressing, and a simple tape imitation (a soft clip of loud
+   treble). All three were removed. They are not part of SR. Recording and
+   playback are now two functions that always run together.
 
 ## What is not known
 
@@ -212,8 +205,8 @@ and several other FET and compressor papers.
 
 ## Files
 
-- `sr-blocks.csd` the imitation (record, tape, playback).
-- `sr-blocks.sh` runs it on audio files.
+- `sr-blocks.csd` the imitation (`Record` and `Playback`).
+- `sr-blocks.sh` runs record and playback on audio files.
 - `sr-blocks-check.py` compares the recording half with the paper's graphs.
 - `sr-style-fit.py` test tones and target values used by the check.
 - `spectrum-compare.py` third-octave spectrum comparison.
