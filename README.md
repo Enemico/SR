@@ -41,14 +41,24 @@ A limiter was tried and removed, because the song sounded better without it.
 
 It takes about 7 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
+### Fast option
+
+```
+./sr-record.sh --fast song.wav     # writes song-rec-fast.wav
+```
+
+Processes 10 samples per block instead of 1. It is about 5 times faster, but it
+**does not sound the same**: the controls react one block late, and the result is
+louder with higher peaks. The default is 1 sample.
+
 ## How it works
 
 `sr-record.csd` follows the block diagrams of Dolby's 1987 paper (figures 1 and 8 to
 11): spectral skewing, three stages (high, mid, low level) with fixed and sliding
 bands, modulation control, overshoot suppressors and antisaturation.
 
-It processes one sample at a time (`ksmps = 1`), because each control voltage is used
-on the next sample. The filters are Csound opcodes: `zdf_1pole`, `butterlp`,
+By default it processes one sample at a time (`ksmps = 1`), because each control
+voltage is used on the next sample. The filters are Csound opcodes: `zdf_1pole`, `butterlp`,
 `butterhp`, `tone` and `filter2`. The two peak holds are one line of arithmetic each.
 
 ## How close it is

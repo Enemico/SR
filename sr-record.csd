@@ -9,7 +9,7 @@
 ; filter2 (undoes the 400 Hz high-pass).
 <CsInstruments>
 sr = 44100          ; default only: sr-record.sh sets the rate of the input file
-ksmps = 1           ; needed: the control voltages feed back from one sample to the next
+ksmps = 1           ; 1 sample per block; sr-record.sh --fast changes this to 10
 nchnls = 2
 0dbfs = 1
 
@@ -22,6 +22,13 @@ giOver = ampdb(10) - 1       ; overshoot threshold
 giSecond = ampdb(20) - 1     ; secondary suppressor threshold (guess)
 giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
 
+; largest absolute value inside the block, so that no peak is missed
+opcode Peak, k, a
+  ain xin
+  kmax max_k ain, 1, 1
+  xout kmax
+endop
+
 ; smoothing with time constant itime
 opcode Smooth, a, ai
   ain, itime xin
@@ -32,7 +39,7 @@ endop
 ; a suppressor charging an integrator through a diode: only upwards
 opcode Diode, k, kk
   kint, kos xin
-  xout kint + max(kos - kint, 0) * (1 - exp(-1 / (giCharge * sr)))
+  xout kint + max(kos - kint, 0) * (1 - exp(-1 / (giCharge * kr)))
 endop
 
 ; FET used as a variable resistor: conductance rises with control, stops at full on
@@ -65,7 +72,7 @@ opcode ModulationControl, kkkkkkkk, aa
   at zdf_1pole at, 10610, 1                 ; differentiator, 15 microseconds
   at zdf_1pole at, 10610, 1                 ; second differentiator
   k8 init 0
-  k8 = max(abs(k(at)), k8 * exp(-1 / (0.03 * sr)))     ; MC8, peak hold
+  k8 = max(Peak(at), k8 * exp(-1 / (0.03 * kr)))     ; MC8, peak hold
   xout k(a1) * giM, k(a2) * giM, k(a3) * giM, k(a4) * giM, k(a5) * giM, k(a6) * giM, k(a7) * giM, k8 * giM
 endop
 
@@ -96,17 +103,17 @@ opcode HighStage, a, akkkii
   a16 zdf_1pole aF, 1600, 1
   apass Smooth abs(a16), 0.015
   ksel = max(k(amain), k(apass))
-  kosf = max(abs(k(aF)) - kmc3 - giOver * ilim, 0)
-  kint = kcf + (ksel - kcf) * (1 - exp(-1 / (0.16 * sr)))
+  kosf = max(Peak(aF) - kmc3 - giOver * ilim, 0)
+  kint = kcf + (ksel - kcf) * (1 - exp(-1 / (0.16 * kr)))
   kcf Diode kint, kosf
 
   ; sliding band control: output minus fixed band signals, 10 kHz weighting
   au = aout - a16 - aF * iLLS
   aw zdf_1pole au, 10000, 1
   ac1 Smooth max(abs(aw) - a(kmc1), a(0)), 0.005
-  kosp = max(abs(k(aw)) - kmc2 - giOver * islim, 0)         ; primary suppressor
-  koss = max(abs(k(aF)) - kmc3 - giSecond * ilim, 0)        ; secondary suppressor
-  kint = kcs + (k(ac1) - kcs) * (1 - exp(-1 / (0.08 * sr)))
+  kosp = max(Peak(aw) - kmc2 - giOver * islim, 0)         ; primary suppressor
+  koss = max(Peak(aF) - kmc3 - giSecond * ilim, 0)        ; secondary suppressor
+  kint = kcs + (k(ac1) - kcs) * (1 - exp(-1 / (0.08 * kr)))
   kcs Diode kint, max(kosp, koss)
 
   xout aout * giStage
@@ -140,20 +147,20 @@ opcode LowStage, a, akkkkki
 
   ; overshoot suppressors
   at zdf_1pole aF, 200, 1
-  kosf = max(abs(k(at)) - kmc7 - kmc8 - giOver * ilim, 0)               ; fixed, primary
+  kosf = max(Peak(at) - kmc7 - kmc8 - giOver * ilim, 0)               ; fixed, primary
   at2 zdf_1pole aW, 200, 1
-  koss = max(abs(k(at2)) - kmc6 - giSecond * ilim, 0)                   ; secondary
+  koss = max(Peak(at2) - kmc6 - giSecond * ilim, 0)                   ; secondary
   at3 zdf_1pole anode, 200, 1
-  koslide = max(abs(k(at3)) - kmc7 - kmc8 - kmc5 - giOver * islim, 0)   ; sliding, primary
+  koslide = max(Peak(at3) - kmc7 - kmc8 - kmc5 - giOver * islim, 0)   ; sliding, primary
 
   ; low frequency overshoot suppressor: a pulse at the start of a loud bass sound
-  kq = min(max((abs(k(aW4)) - kmc6 - kcf) / ilim * 10, 0), 1)
+  kq = min(max((Peak(aW4) - kmc6 - kcf) / ilim * 10, 0), 1)
   kpeak init 0
-  kpeak = max(kq, kpeak * exp(-1 / (0.02 * sr)))       ; peak hold
+  kpeak = max(kq, kpeak * exp(-1 / (0.02 * kr)))       ; peak hold
   aslow Smooth a(kpeak), 0.02
-  kpulse = max(kpeak - k(aslow), 0) * ilim / (0.02 * sr)
+  kpulse = max(kpeak - k(aslow), 0) * ilim / (0.02 * kr)
 
-  kint = kcf + (ksel - kcf) * (1 - exp(-1 / (0.3 * sr)))
+  kint = kcf + (ksel - kcf) * (1 - exp(-1 / (0.3 * kr)))
   kint Diode kint, max(kosf, koss)
   kcf = kint + kpulse
 
@@ -161,7 +168,7 @@ opcode LowStage, a, akkkkki
   au = aout - aW4
   aw zdf_1pole au, 80
   ac1 Smooth max(abs(aw) - a(kmc4), a(0)), 0.0075
-  kint = kcs + (k(ac1) - kcs) * (1 - exp(-1 / (0.15 * sr)))
+  kint = kcs + (k(ac1) - kcs) * (1 - exp(-1 / (0.15 * kr)))
   kint Diode kint, max(koslide, koss)
   kcs = kint + kpulse
 
