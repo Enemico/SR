@@ -3,32 +3,46 @@
 # that the result can be listened to. Originals are not changed.
 # The whole file runs in one piece on one core, so the filters and detectors carry
 # their state from the first sample to the last.
-# Usage: sr-record.sh [--fast] file [more files]
-#   writes file-rec.wav next to each input, at the sample rate of the input
-#   --fast: 10 samples per block instead of 1. Much faster, sounds different. Writes file-rec-fast.wav
+# Usage: sr-record.sh [--fast] [--limit] file [more files]
+#   writes file-rec.wav next to each input, at the sample rate of the input.
+#   The options used are added to the name, for example file-rec-fast-limit.wav
+#   --fast:  10 samples per block instead of 1. Much faster, sounds different.
+#   --limit: a limiter turns down the peaks that would go above -1 dB. Not part of SR.
 # The input is first lowered by 8 dB, which puts the average of a loud MP3 on the
 # assumed reference level of the tape (-20 dBFS), and the level is put back at the end.
-# The peaks can then be over full scale; the float WAV keeps them.
+# Without --limit the peaks can then be over full scale; the float WAV keeps them.
 set -eu
 here=$(dirname "$(readlink -f "$0")")
 gain=-8
-block=1
-end=-rec
-if [ "${1:-}" = --fast ]; then block=10; end=-rec-fast; shift; fi
+block=1 limit=0
+fast_name= limit_name=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --fast)  block=10; fast_name=-fast ;;
+        --limit) limit=1; limit_name=-limit ;;
+        -*) echo "unknown option: $1" >&2; exit 1 ;;
+        *) break ;;
+    esac
+    shift
+done
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
-sed -n '/^<CsInstruments>/,/^<\/CsInstruments>/{/CsInstruments>/!p}' "$here/sr-record.csd" | sed "s/^ksmps = 1 /ksmps = $block /" > "$work/o.orc"
+sed -n '/^<CsInstruments>/,/^<\/CsInstruments>/{/CsInstruments>/!p}' "$here/sr-record.csd" |
+    sed -e "s/^ksmps = 1 /ksmps = $block /" -e "s/^giOut = 1 /giOut = ampdb($((0 - gain))) /" -e "s/^giLimit = 0 /giLimit = $limit /" > "$work/o.orc"
 
 for in in "$@"; do
-    out="${in%.*}$end.wav"
+    out="${in%.*}-rec$fast_name$limit_name.wav"
     [ -e "$out" ] && { echo "skipped, already exists: $out"; continue; }
     rate=$(ffprobe -v error -show_entries stream=sample_rate -of csv=p=0 "$in")
     ffmpeg -v error -y -i "$in" -af "volume=${gain}dB" -ac 2 -c:a pcm_f32le "$work/in.wav"
     secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$work/in.wav")
+    # the limiter delays the sound by 5 ms: run that much longer and cut it off the start
+    delay=$((limit * rate * 5 / 1000))
+    secs=$(awk -v s="$secs" -v d="$delay" -v r="$rate" 'BEGIN { printf "%.6f", s + d / r }')
     printf 'i1 0 %s "%s"\ne\n' "$secs" "$work/in.wav" > "$work/s.sco"
     csound -d -m0 -W -f -r "$rate" -o "$work/out.wav" "$work/o.orc" "$work/s.sco" > "$work/log" 2>&1 ||
         { tail -20 "$work/log"; exit 1; }
     grep -E '(INIT|PERF) ERROR|^[1-9][0-9]* errors' "$work/log" && exit 1
-    ffmpeg -v error -i "$work/out.wav" -af "volume=$((0 - gain))dB" -c:a pcm_f32le "$out"
+    ffmpeg -v error -i "$work/out.wav" -af "atrim=start_sample=$delay" -c:a pcm_f32le "$out"
     echo "written: $out"
 done

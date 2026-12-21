@@ -21,6 +21,11 @@ giM = 0.1                    ; strength of the modulation control signals (guess
 giOver = ampdb(10) - 1       ; overshoot threshold
 giSecond = ampdb(20) - 1     ; secondary suppressor threshold (guess)
 giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
+giSecGain = 10               ; low frequency secondary suppressor: amplification (guess)
+giSecLimit = 10              ; same: limit, in stage thresholds (guess)
+giOut = 1                    ; output level (sr-record.sh sets +8 dB, undoing its -8 dB on the input)
+giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
+giTrim = ampdb(-1)           ; wide band level correction in the combiner ("about 1 dB"; downwards is my reading)
 
 ; largest absolute value inside the block, so that no peak is missed
 opcode Peak, k, a
@@ -140,7 +145,8 @@ opcode LowStage, a, akkkkki
   ; fixed band control: main and pass-band circuits
   aW zdf_1pole aF, 800
   aW zdf_1pole aW, 1600
-  amain Smooth max(abs(aW) - a(kmc6), a(0)), 0.015
+  at2 zdf_1pole aW, 200, 1                  ; figure 11; figure 10 leaves this filter out
+  amain Smooth max(abs(at2) - a(kmc6), a(0)), 0.015
   aW4 zdf_1pole aW, 400
   apass Smooth abs(aW4), 0.015
   ksel = max(k(amain), k(apass))
@@ -148,8 +154,7 @@ opcode LowStage, a, akkkkki
   ; overshoot suppressors
   at zdf_1pole aF, 200, 1
   kosf = max(Peak(at) - kmc7 - kmc8 - giOver * ilim, 0)               ; fixed, primary
-  at2 zdf_1pole aW, 200, 1
-  koss = max(Peak(at2) - kmc6 - giSecond * ilim, 0)                   ; secondary
+  koss = min(max(Peak(at2) - kmc6 - giSecond * ilim, 0) * giSecGain, giSecLimit * ilim)   ; secondary: amplified, then limited
   at3 zdf_1pole anode, 200, 1
   koslide = max(Peak(at3) - kmc7 - kmc8 - kmc5 - giOver * islim, 0)   ; sliding, primary
 
@@ -202,13 +207,22 @@ opcode Record, a, a
   amain = at + (amain - at) * ampdb(-6)
   at zdf_1pole amain, 60
   amain = amain - at * (1 - ampdb(-6))
-  xout amain + al2 + ah3
+  xout (amain + al2 + ah3) * giTrim
 endop
 
 instr 1                                     ; p4 = stereo file at the file rate
   aL, aR diskin2 p4, 1
   aoutL Record aL
   aoutR Record aR
+  aoutL = aoutL * giOut
+  aoutR = aoutR * giOut
+  if giLimit == 1 then                      ; not part of SR
+    ; one detector for both channels, so the stereo image does not move
+    adet max abs(aoutL), abs(aoutR)
+    ; compress2: gate -90 (off), knee -1 -1 dB, ratio 1000, attack 0, release 50 ms, lookahead 5 ms (delays the sound)
+    aoutL compress2 aoutL, adet, -90, -1, -1, 1000, 0, 0.05, 0.005
+    aoutR compress2 aoutR, adet, -90, -1, -1, 1000, 0, 0.05, 0.005
+  endif
   outs aoutL, aoutR
 endin
 </CsInstruments>

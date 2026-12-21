@@ -34,12 +34,18 @@ cd SR
 ```
 ./sr-record.sh song.wav            # writes song-rec.wav
 ./sr-record.sh a.wav b.mp3 c.flac  # several files, one after the other
+./sr-record.sh --limit song.wav           # with the limiter, writes song-rec-limit.wav
 ```
 
 The input is never changed, and an existing output file is not overwritten. The
 output is a stereo 32-bit float WAV at the sample rate of the input.
 
-**The output can go over full scale** (peaks up to +3.4 dB on the song tested). The
+| Option | What it does |
+|---|---|
+| `--limit` | a limiter in Csound (`compress2`) turns down the peaks above about -1 dB. Not part of SR |
+| `--fast` | 10 samples per block, faster but sounds different (see below) |
+
+**Without `--limit` the output can go over full scale** (peaks up to +3.4 dB on the song tested). The
 32-bit float WAV keeps those peaks, so the file itself is not clipped. It can clip
 when it is played, because a sound card cannot go above full scale, and it will clip
 if it is converted to MP3 or 16-bit as it is. Lowering it by 4 dB avoids this:
@@ -49,7 +55,7 @@ ffplay -nodisp -autoexit -af volume=-4dB song-rec.wav     # to listen
 ffmpeg -i song-rec.wav -af volume=-4dB song-rec.mp3       # to make a copy
 ```
 
-A limiter was tried and removed, because the song sounded better without it.
+With `--limit` only the loudest moments are changed, so it does not clip.
 
 It takes about 7 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
@@ -80,9 +86,10 @@ python3 sr-record-check.py
 ```
 
 It plays test tones and compares the boost with 52 values read by eye from figures 12
-to 16 of the paper (accurate to about 1 to 2 dB). The average difference is 3.7 dB
-and the worst point is 14 dB (a 3 kHz tone at 0 dB, read at 10 kHz: the paper has
-3.0 dB, the code gives 10.0 dB).
+to 16 of the paper (accurate to about 1 to 2 dB). The average difference is 3.6 dB
+and the worst point is 15 dB (a very quiet 18 kHz tone: the paper boosts it by 17 dB,
+the code by 2 dB). At loud levels the code boosts about 4 dB more than the graphs
+show, which is why the output can go over full scale.
 
 ```
 python3 spectrum-compare.py original.wav processed.wav
@@ -106,6 +113,9 @@ Prints how the average spectrum of a processed file differs from the original.
 | Charge time of the overshoot suppressors | 1 ms | `giCharge` |
 | Exact boost of one stage (the paper says "somewhat over 8 dB") | 8.3 dB | `giStage` |
 | Low-frequency overshoot suppressor: gain and pulse size | 10 and 1 | in `LowStage` |
+| Low-frequency secondary suppressor: amplification and limit | 10 and 10 | `giSecGain`, `giSecLimit` |
+| Overall level correction in the combiner (the paper says "about 1 dB", not which way) | 1 dB down | `giTrim` |
+| Diodes that speed up the recovery of the controls (no values) | left out | |
 | Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB | in `Record` |
 | Smoothing times and 10 kHz weighting of each stage (they differ, says the paper) | one value for all stages | in `HighStage`, `LowStage` |
 
