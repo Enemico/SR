@@ -22,8 +22,10 @@ playback, on a file. The files are processed at their own sample rate. Nothing i
 resampled.
 
 Important: there is no tape and no tape imitation in the chain. With nothing
-between the two halves, the result sounds the same as the input (it differs only by
-rounding errors, about 1e-15 in the tests). So listening to the result only
+between the two halves, the result should be the input again. In short tests on music
+it differs only by rounding (6e-8 in the output file). It does not always work: on
+1 second of loud white noise, playback became unstable after about 0.25 s and the
+result differed by up to 0.1 of full scale. So listening to the result only
 shows that the process does not damage the sound. It becomes useful when something
 sits between the halves, such as real tape noise, which playback lowers. Playback
 only removes noise from a tape that was recorded with SR.
