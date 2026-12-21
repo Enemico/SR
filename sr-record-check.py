@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Used to compare sr-record.csd with the graphs in Dolby's 1987 SR paper (figures 12 to 16).
+# Used to compare sr-record.csd with the graphs in Dolby's 1987 SR paper (Figs. 12-16, pp. 114-116).
 # It plays test tones through the file and measures how much each one is boosted.
 # The target values were read by eye from the graphs, so expect 1 to 2 dB of reading error.
 # Nothing is changed. Usage: python3 sr-record-check.py
@@ -15,17 +15,18 @@ PROBE = -70             # level of the quiet probe tones
 # Every test: (name, loud tone or None, {probe frequency: wanted gain in dB})
 # Levels are in dB relative to the reference level.
 TESTS = [
+    # Fig. 13, p. 115
     ("fig13 very quiet", None, {25: 7, 50: 14.5, 100: 16, 200: 17, 500: 20, 800: 21.5,
                                 2000: 23.5, 5000: 24, 10000: 23, 18000: 17}),
 ]
-# figure 12: one tone near 600 Hz at rising levels
+# Fig. 12, p. 114: one tone near 600 Hz at rising levels
 for level, gain in [(-60, 21), (-50, 20), (-40, 16.5), (-30, 12), (-20, 7.5),
                     (-10, 3.5), (0, 1), (10, 0)]:
     TESTS.append((f"fig12 600 Hz at {level}", (600, level), {600: gain}))
-# text under figure 12: overload protection for loud tones
+# section 4.1, p. 115: overload protection for loud tones
 for freq, gain in [(5000, -2), (10000, -6), (15000, -10), (25, -10)]:
     TESTS.append((f"loud {freq} Hz", (freq, 10), {freq: gain}))
-# figures 14 to 16: quiet probe tones while one loud tone plays
+# Fig. 14, p. 115, and Figs. 15 and 16, p. 116: quiet probe tones while one loud tone plays
 TESTS += [
     ("fig14 200 Hz at -20", (200, -20), {60: 8.5, 100: 6.5, 500: 11.5, 2000: 21}),
     ("fig14 200 Hz at 0",   (200, 0),   {60: 2,   500: 5,    1000: 12,  2000: 18}),

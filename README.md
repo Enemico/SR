@@ -71,9 +71,17 @@ louder with higher peaks. The default is 1 sample.
 
 ## How it works
 
-`sr-record.csd` follows the block diagrams of Dolby's 1987 paper (figures 1 and 8 to
-11): spectral skewing, three stages (high, mid, low level) with fixed and sliding
-bands, modulation control, overshoot suppressors and antisaturation.
+`sr-record.csd` follows the block diagrams of Dolby's 1987 paper. The page numbers are
+those of the journal.
+
+| Part of the code | Figure in the paper | Text |
+|---|---|---|
+| `Record`: spectral skewing, the three stages, combiner and antisaturation | Fig. 1, p. 101 | pp. 106-107 |
+| `HighStage` and `LowStage`: how the fixed and sliding bands are combined | Figs. 2 and 3, Eq. 1, p. 102 | pp. 100-103 |
+| `ModulationControl` | Fig. 8, p. 108 | pp. 107-108 |
+| `HighStage` | Fig. 9, p. 109 | pp. 108, 110-111 |
+| `LowStage` | Figs. 10 and 11, pp. 111 and 113 | pp. 111-112, 114 |
+| `sr-record-check.py` | Figs. 12-16, pp. 114-116 | pp. 115-116 |
 
 By default it processes one sample at a time (`ksmps = 1`), because each control
 voltage is used on the next sample. The filters are Csound opcodes: `zdf_1pole`, `butterlp`,
@@ -85,11 +93,10 @@ voltage is used on the next sample. The filters are Csound opcodes: `zdf_1pole`,
 python3 sr-record-check.py
 ```
 
-It plays test tones and compares the boost with 52 values read by eye from figures 12
-to 16 of the paper (accurate to about 1 to 2 dB). The average difference is 3.6 dB
-and the worst point is 15 dB (a very quiet 18 kHz tone: the paper boosts it by 17 dB,
-the code by 2 dB). At loud levels the code boosts about 4 dB more than the graphs
-show, which is why the output can go over full scale.
+It plays test tones and compares the boost with 52 values read by eye from Figs. 12-16
+(pp. 114-116) of the paper (accurate to about 1 to 2 dB). The average difference is 3.7 dB
+and the worst point is 14 dB (a 3 kHz tone at 0 dB, read at 10 kHz: the paper has
+3.0 dB, the code gives 10.0 dB).
 
 ```
 python3 spectrum-compare.py original.wav processed.wav
@@ -108,13 +115,13 @@ Prints how the average spectrum of a processed file differs from the original.
 | Type of the FETs that move the bands, the resistors around them, and how the control voltage moves the band | a straight-line FET law with guessed values 300 and 100 | `giG`, `giV` |
 | Thresholds of the sliding bands | 20 dB (high) and 10 dB (low) below the fixed bands | `islim` |
 | Modulation control strengths, MC1 to MC8 | 0.1 for all | `giM` |
-| Values of the two all-pass networks (paths MC1 and MC4) | left out | |
+| Values of the two all-pass networks (paths MC1 and MC4, Fig. 8, p. 108) | left out | |
 | Overshoot thresholds | 10 dB and 20 dB above the stage threshold | `giOver`, `giSecond` |
 | Charge time of the overshoot suppressors | 1 ms | `giCharge` |
 | Exact boost of one stage (the paper says "somewhat over 8 dB") | 8.3 dB | `giStage` |
 | Low-frequency overshoot suppressor: gain and pulse size | 10 and 1 | in `LowStage` |
-| Low-frequency secondary suppressor: amplification and limit | 10 and 10 | `giSecGain`, `giSecLimit` |
-| Overall level correction in the combiner (the paper says "about 1 dB", not which way) | 1 dB down | `giTrim` |
+| Low-frequency secondary suppressor: amplification and limit (the paper says it has both; the code has neither) | left out | |
+| Overall level correction in the combiner (the paper says "about 1 dB", not which way) | left out | |
 | Diodes that speed up the recovery of the controls (no values) | left out | |
 | Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB | in `Record` |
 | Smoothing times and 10 kHz weighting of each stage (they differ, says the paper) | one value for all stages | in `HighStage`, `LowStage` |
