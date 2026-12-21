@@ -80,19 +80,51 @@ Prints how the average spectrum of a processed file differs from the original.
 
 ## What is guessed or missing
 
-Dolby did not publish these, so the values in the code are guesses:
+**If you have any of this information, or an SR module, please open an issue.**
 
-- how a control voltage turns into the resistance of the FETs that move the bands
-- the detector and overshoot thresholds, the modulation control strengths, the boost
-  of one stage (8.3 dB) and the low-frequency suppressor settings
-- the charge time of the overshoot suppressors (1 ms)
+### What we are looking for
 
-Also:
+| Missing | What the code does now | Name in `sr-record.csd` |
+|---|---|---|
+| Type of the FETs that move the bands, the resistors around them, and how the control voltage moves the band | a straight-line FET law with guessed values 300 and 100 | `giG`, `giV` |
+| Thresholds of the sliding bands | 20 dB (high) and 10 dB (low) below the fixed bands | `islim` |
+| Modulation control strengths, MC1 to MC8 | 0.1 for all | `giM` |
+| Values of the two all-pass networks (paths MC1 and MC4) | left out | |
+| Overshoot thresholds | 10 dB and 20 dB above the stage threshold | `giOver`, `giSecond` |
+| Charge time of the overshoot suppressors | 1 ms | `giCharge` |
+| Exact boost of one stage (the paper says "somewhat over 8 dB") | 8.3 dB | `giStage` |
+| Low-frequency overshoot suppressor: gain and pulse size | 10 and 1 | in `LowStage` |
+| Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB | in `Record` |
+| Smoothing times and 10 kHz weighting of each stage (they differ, says the paper) | one value for all stages | in `HighStage`, `LowStage` |
 
-- The two all-pass networks in the modulation control paths are left out, because no
-  source gives their values.
-- The smoothing times and the 10 kHz weighting differ from stage to stage in the
-  paper. The code uses one value for all.
+### What would help
+
+1. **Measurements from a real SR encoder** (no need to open anything): a digital
+   recording of what went in and what came out, with the level of the Dolby tone.
+   The test tones in `sr-record-check.py` would be ideal.
+2. **A schematic** of an SR module (Cat. 280, 300, 350 or 431) with component values.
+3. **Sharp photos of both sides of an SR card**, where part numbers, resistor colours
+   and capacitor markings can be read.
+
+Please send your own measurements and photos, not copies of documents that are under
+copyright. A link to the document is enough.
+
+### How we found the rest
+
+- **The paper** gives the block diagrams, the filter frequencies, most time constants
+  and the three stage thresholds (-30, -48 and -62 dB).
+- **The graphs in the paper** were read by eye and are used to check the result.
+- **The patents** repeat the paper's numbers and describe the control circuits. US
+  4,922,535 has their schematics, but without component values, and some of its times
+  differ from the paper (8 ms against 15 ms, for example). The code follows the paper.
+- **The B-type patent, US Re. 28,426,** shows a sliding band circuit with values. The
+  sliding band formula in the code has the same response as that kind of circuit
+  (checked numerically). SR's own values are not there.
+- **The onsemi note** gives the general law of a FET used as a variable resistor.
+- **Dolby's module and unit manuals** (from
+  https://www.richardhess.com/manuals/Dolby/) show the SR module only as a closed box.
+- We found no published SR module schematic with values. Two forum threads that may
+  discuss it (GroupDIY, Gearspace) could not be read.
 
 ## Sources
 
