@@ -27,10 +27,17 @@ sudo apt install csound ffmpeg python3
 The input is never changed, and an existing output file is not overwritten. The
 output is a stereo 32-bit float WAV at the sample rate of the input.
 
-**The output does not clip.** The processing raises the peaks (by about 5 dB on the
-song tested), so at the end a limiter (ffmpeg `alimiter`) turns down only the moments
-that would go above -1 dB. The rest of the file keeps its level. The limiter is not
-part of SR.
+**The output can go over full scale** (peaks up to +3.4 dB on the song tested). The
+32-bit float WAV keeps those peaks, so the file itself is not clipped. It can clip
+when it is played, because a sound card cannot go above full scale, and it will clip
+if it is converted to MP3 or 16-bit as it is. Lowering it by 4 dB avoids this:
+
+```
+ffplay -nodisp -autoexit -af volume=-4dB song-rec.wav     # to listen
+ffmpeg -i song-rec.wav -af volume=-4dB song-rec.mp3       # to make a copy
+```
+
+A limiter was tried and removed, because the song sounded better without it.
 
 It takes about 7 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
