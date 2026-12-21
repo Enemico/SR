@@ -97,9 +97,31 @@ Also:
 ## Sources
 
 - R. Dolby, "The Spectral Recording Process", Journal of the Audio Engineering
-  Society, vol. 35, no. 3, March 1987, pages 99 to 118. The main source.
+  Society, vol. 35, no. 3, March 1987, pages 99 to 118. The main source. It is under
+  copyright, so get it from the AES library: https://aes2.org/publications/elibrary-page/?id=5222
 - US patents 4,736,433, 4,490,691, 4,498,055 and 4,922,535, and US Re. 28,426
   (Dolby B-type), for the control circuits.
 - onsemi application note AN-6603, for how a FET behaves as a variable resistor.
 
 The paper and patents are not copied into this repository.
+
+### The patents have expired
+
+As listed by Google Patents, checked on 2026-12-21:
+
+| Patent | About | Filed | Granted | Expired |
+|---|---|---|---|---|
+| US Re. 28,426 | B-type compressors and expanders | 1973 | 1975 (reissue) | yes, no date given |
+| US 4,490,691 | compressor-expander circuits | 1981 | 1984 | 2001-12-25 |
+| US 4,498,055 | modulation control | 1981 | 1985 | 2002-02-05 |
+| US 4,736,433 | action substitution and superposition | 1986 | 1988 | 2005-06-17 |
+| US 4,922,535 | control of transients | 1986 | 1990 | 2007-05-01 |
+
+These are the US patents used as sources here. This is not a search of every patent on
+SR or of patents in other countries, and it is not legal advice. An expired patent
+does not free the trademarks ("Dolby", "SR") or the copyright of the paper.
+
+## License
+
+GNU General Public License, version 3 or later (GPL-3.0-or-later). The full text is in
+`LICENSE`.
