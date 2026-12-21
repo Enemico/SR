@@ -20,10 +20,13 @@ nchnls = 2
 giRef = ampdbfs(-20)         ; assumed tape reference level
 giStage = ampdb(8.3) - 1     ; boost of one stage (guess; p. 100: "somewhat over 8 dB")
 giG = 300                    ; series resistance times full-on FET conductance (guess)
-giV = 100                    ; control above threshold that turns the FET fully on (guess)
-giM = 0.1                    ; strength of the modulation control signals (guess)
-giOver = ampdb(10) - 1       ; overshoot threshold (p. 106: "about 10 dB above")
-giSecond = ampdb(20) - 1     ; secondary suppressor threshold (guess)
+giV = 10                     ; control above threshold that turns the FET fully on (guess)
+giM = 0.2                    ; strength of the modulation control signals (guess)
+; p. 106 says "about 10 dB above". The high stages use 16: at 10 their suppressors acted on steady noise all
+; the time (they compare single peaks with a smoothed control voltage)
+giOver = ampdb(16) - 1       ; overshoot threshold, high frequency stages
+giOverLF = ampdb(10) - 1     ; overshoot threshold, low frequency stages: at 16 a sudden 50 Hz tone got through
+giSecond = ampdb(26) - 1     ; secondary suppressor threshold (guess)
 giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
 giOut = 1                    ; output level (sr-record.sh sets +8 dB, undoing its -8 dB on the input)
 giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
@@ -104,7 +107,7 @@ opcode HighStage, a, akkkii
   alow zdf_1pole az, kfc
   anode = aF + az - alow * (1 - 400 / kfc)
   ig = tan($M_PI * 400 / sr)
-  aout filter2 anode, 2, 1, 1 + ig, (ig - 1) * 0.99999, -0.99999   ; 400 Hz output filter (Fig. 9, p. 109)
+  aout filter2 anode, 2, 1, 1 + ig, (ig - 1) * 0.999, -0.999   ; 400 Hz output filter (Fig. 9, p. 109); 0.999 limits its boost near 0 Hz
 
   ; fixed band control: main and pass-band circuits (15 ms), maximum selector, 160 ms, suppressor (p. 110)
   amain Smooth max(abs(aF) - a(kmc3), a(0)), 0.015
@@ -158,10 +161,10 @@ opcode LowStage, a, akkkkki
 
   ; overshoot suppressors (Fig. 11, p. 113; text pp. 112 and 114)
   at zdf_1pole aF, 200, 1
-  kosf = max(Peak(at) - kmc7 - kmc8 - giOver * ilim, 0)               ; fixed, primary
+  kosf = max(Peak(at) - kmc7 - kmc8 - giOverLF * ilim, 0)             ; fixed, primary
   koss = max(Peak(at2) - kmc6 - giSecond * ilim, 0)                   ; secondary
   at3 zdf_1pole anode, 200, 1
-  koslide = max(Peak(at3) - kmc7 - kmc8 - kmc5 - giOver * islim, 0)   ; sliding, primary
+  koslide = max(Peak(at3) - kmc7 - kmc8 - kmc5 - giOverLF * islim, 0) ; sliding, primary
 
   ; low frequency overshoot suppressor: a pulse at the start of a loud bass sound
   ; (bottom of Fig. 11, p. 113; 20 ms, p. 114)
@@ -192,7 +195,17 @@ opcode Record, a, a
   ap2 init 0                                ; second stage adder, previous sample
 
   ; spectral skewing: two pole filters, turned into shelves of limited depth (section 2.6, p. 106)
-  at butterlp ain, 12000
+  ; 12 kHz low-pass. butterlp cuts 11 dB too much at 18 kHz at 44.1 kHz, so the coefficients are
+  ; computed here (M. Vicanek, "Matched second order digital filters", 2016): within 0.6 dB of analog
+  iw = 2 * $M_PI * 12000 / sr
+  ia1 = -2 * exp(-iw * sqrt(0.5)) * cos(iw * sqrt(0.5))
+  ia2 = exp(-2 * iw * sqrt(0.5))
+  isq = sin(iw / 2) ^ 2
+  iA0 = (1 + ia1 + ia2) ^ 2
+  iA1 = (1 - ia1 + ia2) ^ 2
+  iB1 = ((iA0 * (1 - isq) + iA1 * isq - 16 * ia2 * isq * (1 - isq)) * 0.5 - iA0 * (1 - isq)) / isq
+  ib0 = (sqrt(iA0) + sqrt(max(iB1, 0))) / 2
+  at filter2 ain, 2, 2, ib0, sqrt(iA0) - ib0, ia1, ia2
   as = at + (ain - at) * ampdb(-35)
   at butterhp as, 40
   as = at + (as - at) * ampdb(-25)
