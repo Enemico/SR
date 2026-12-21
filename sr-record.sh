@@ -6,7 +6,8 @@
 # Usage: sr-record.sh file [more files]
 #   writes file-rec.wav next to each input, at the sample rate of the input
 # The input is first lowered by 8 dB, which puts the average of a loud MP3 on the
-# assumed reference level of the tape (-20 dBFS), and the level is put back at the end.
+# assumed reference level of the tape (-20 dBFS). The level is put back at the end, and
+# a limiter keeps the peaks from going over full scale.
 set -eu
 here=$(dirname "$(readlink -f "$0")")
 gain=-8
@@ -24,6 +25,9 @@ for in in "$@"; do
     csound -d -m0 -W -f -r "$rate" -k "$rate" -o "$work/out.wav" "$work/o.orc" "$work/s.sco" > "$work/log" 2>&1 ||
         { tail -20 "$work/log"; exit 1; }
     grep -E '(INIT|PERF) ERROR|^[1-9][0-9]* errors' "$work/log" && exit 1
-    ffmpeg -v error -i "$work/out.wav" -af "volume=$((0 - gain))dB" -c:a pcm_f32le "$out"
+    # put the level back; the limiter turns down only the peaks that would go above -1 dB (0.891)
+    # level=false: no automatic volume change; latency=true: no delay against the input
+    ffmpeg -v error -i "$work/out.wav" -af "volume=$((0 - gain))dB,alimiter=limit=0.891:level=false:latency=true" \
+        -c:a pcm_f32le "$out"
     echo "written: $out"
 done

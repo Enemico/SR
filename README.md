@@ -27,8 +27,10 @@ sudo apt install csound ffmpeg python3
 The input is never changed, and an existing output file is not overwritten. The
 output is a stereo 32-bit float WAV at the sample rate of the input.
 
-**The output can go over full scale** (about 1 dB on the piece tested). A float WAV
-keeps those peaks. Lower the level before converting to MP3 or 16-bit.
+**The output does not clip.** The processing raises the peaks (by about 5 dB on the
+song tested), so at the end a limiter (ffmpeg `alimiter`) turns down only the moments
+that would go above -1 dB. The rest of the file keeps its level. The limiter is not
+part of SR.
 
 It takes about 7 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
