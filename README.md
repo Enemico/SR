@@ -3,8 +3,6 @@
 An attempt to imitate the Dolby SR (Spectral Recording) noise reduction process
 in Csound, box by box, from the published documents.
 
-Author of the code and of this text: Claude, working with the repository owner.
-
 This is not a Dolby product and it has never been compared with a real SR unit.
 It follows the layout of SR as far as Dolby published it. Where Dolby did not
 publish a value, the code uses a guess, and the guesses are listed in the code
