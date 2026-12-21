@@ -14,12 +14,24 @@ A processed file has more quiet detail and more treble than the original.
 This is not a Dolby product and it has never been compared with a real SR unit.
 "Dolby" and "SR" are trademarks of Dolby Laboratories.
 
-## How to run
+## Installation
 
 Tested on Linux (Ubuntu kernel) with Csound 6.18.
 
 ```
-sudo apt install csound ffmpeg python3
+sudo apt install git csound ffmpeg python3
+git clone https://github.com/Enemico/SR.git
+cd SR
+```
+
+- `csound` runs the processing.
+- `ffmpeg` (it brings `ffprobe` and `ffplay`) reads any audio file, turns it into a
+  float WAV and can play the result.
+- `python3` is only needed for the two checking scripts.
+
+## How to run
+
+```
 ./sr-record.sh song.wav            # writes song-rec.wav
 ./sr-record.sh a.wav b.mp3 c.flac  # several files, one after the other
 ```
