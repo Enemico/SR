@@ -1,10 +1,10 @@
 #!/bin/sh
-# Used to run the whole SR process (recording, then playback) on audio files, so
+# Used to run only the SR recording half (sr-record.csd) on audio files, so
 # that the result can be listened to. Originals are not changed.
 # The whole file runs in one piece on one core, so the filters and detectors carry
 # their state from the first sample to the last.
-# Usage: sr-blocks.sh file [more files]
-#   writes file-sr.wav next to each input, at the sample rate of the input
+# Usage: sr-record.sh file [more files]
+#   writes file-rec.wav next to each input, at the sample rate of the input
 # The input is first lowered by 8 dB, which puts the average of a loud MP3 on the
 # assumed reference level of the tape (-20 dBFS), and the level is put back at the end.
 set -eu
@@ -12,10 +12,10 @@ here=$(dirname "$(readlink -f "$0")")
 gain=-8
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
-sed -n '/^<CsInstruments>/,/^<\/CsInstruments>/{/CsInstruments>/!p}' "$here/sr-blocks.csd" > "$work/o.orc"
+sed -n '/^<CsInstruments>/,/^<\/CsInstruments>/{/CsInstruments>/!p}' "$here/sr-record.csd" > "$work/o.orc"
 
 for in in "$@"; do
-    out="${in%.*}-sr.wav"
+    out="${in%.*}-rec.wav"
     [ -e "$out" ] && { echo "skipped, already exists: $out"; continue; }
     rate=$(ffprobe -v error -show_entries stream=sample_rate -of csv=p=0 "$in")
     ffmpeg -v error -y -i "$in" -af "volume=${gain}dB" -ac 2 -c:a pcm_f32le "$work/in.wav"
