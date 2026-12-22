@@ -26,7 +26,7 @@ nchnls = 2
 0dbfs = 1
 
 ; ---- settings ----
-giRef = ampdbfs(-20)         ; assumed tape reference level
+giRef = ampdbfs(-14)         ; Dolby level = +4 dBu (0 VU); with EBU R68 (0 dBu = -18 dBFS) that is -14 dBFS
 giStage = ampdb(8.3) - 1     ; boost of one stage (guess; p. 100: "somewhat over 8 dB")
 giG = 300                    ; series resistance times full-on FET conductance (guess)
 giV = 10                     ; control above threshold that turns the FET fully on (guess)
@@ -37,7 +37,7 @@ giOver = ampdb(16) - 1       ; overshoot threshold, high frequency stages
 giOverLF = ampdb(10) - 1     ; overshoot threshold, low frequency stages: at 16 a sudden 50 Hz tone got through
 giSecond = ampdb(26) - 1     ; secondary suppressor threshold (guess)
 giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
-giOut = 1                    ; output level (sr-record.sh sets +8 dB, undoing its -8 dB on the input)
+giOut = 1                    ; output level (sr-record.sh sets it to undo any gain it puts on the input; now 0 dB)
 giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
 
 ; ---- times in seconds (pp. 110-112) ----

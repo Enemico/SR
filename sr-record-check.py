@@ -8,7 +8,7 @@ from array import array
 
 here = os.path.dirname(os.path.realpath(__file__))
 RATE = 44100
-REF = -20               # dBFS of the tape reference level, as in the .csd
+REF = -14              # dBFS of the tape reference level, as in the .csd
 SEG, WIN = 1.0, 0.4     # each test lasts SEG seconds; the last WIN seconds are measured
 PROBE = -70             # level of the quiet probe tones
 

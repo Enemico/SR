@@ -11,12 +11,12 @@
 #   --giM:   strength of the modulation control signals, in steps of 0.1 from 0.1 to 0.6.
 #            Default 0.2. A higher value keeps more boost next to loud sounds, and
 #            makes more sound that is not in the input (see NOTES.md).
-# The input is first lowered by 8 dB, which puts the average of a loud MP3 on the
-# assumed reference level of the tape (-20 dBFS), and the level is put back at the end.
+# The input level is not changed: Dolby level is taken as +4 dBu (0 VU), which is
+# -14 dBFS with the European alignment of 0 dBu = -18 dBFS (EBU R68).
 # Without --limit the peaks can then be over full scale; the float WAV keeps them.
 set -eu
 here=$(dirname "$(readlink -f "$0")")
-gain=-8
+gain=0
 block=1 limit=0
 fast_name= limit_name= gim_name=
 gim=0.2
