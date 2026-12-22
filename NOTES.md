@@ -4,7 +4,11 @@ What has been tried, what was found and how. The measurements are on test signal
 digital domain. None of them shows how close the code is to a real SR unit: for that the
 same signal would be needed before and after a real unit.
 
-Levels below are in dB relative to the assumed reference level (-20 dBFS inside Csound).
+Levels below are in dB relative to the reference level, Dolby level. The code takes it as
++4 dBu (0 VU), which is -14 dBFS with the European alignment of 0 dBu = -18 dBFS (EBU R68).
+The paper gives no such level. All tables were measured with this level on 2026-12-22.
+The sentences that tell how a number changed when the code was changed (the 12 kHz filter,
+the 400 Hz filter) are a record of those steps and were not measured again.
 
 ## Goal
 
@@ -115,16 +119,16 @@ number was tried lower and higher, one at a time. All values are in dB, averaged
 
 | Setting | loud | quiet | rise | near |
 |---|---|---|---|---|
-| as it is | 2.5 | 20.1 | 20.5 | 12.9 |
-| `giG` 100 / 1000 (now 300) | 3.6 / 2.1 | 20.7 / 19.2 | 20.5 / 20.6 | 14.3 / 13.8 |
-| `giV` 3 / 30 (now 10) | 2.1 / 3.6 | 19.2 / 20.7 | 20.6 / 20.5 | 13.6 / 14.3 |
-| `giM` 0.07 / 0.6 (now 0.2) | 1.4 / 3.7 | 18.8 / 21.2 | 20.5 / 19.5 | 10.8 / 16.6 |
-| `giStage` 7 / 9 dB (now 8.3) | 1.8 / 3.2 | 17.4 / 21.1 | 21.5 / 20.0 | 9.7 / 14.6 |
-| `giOver` 10 / 22 dB (now 16) | 2.5 / 2.5 | 19.8 / 20.2 | 20.5 / 20.5 | 12.5 / 13.1 |
-| `giSecond` 20 / 32 dB (now 26) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.5 | 13.2 / 13.0 |
-| `giCharge` 0.3 / 3 ms (now 1) | 2.5 / 2.5 | 20.1 / 20.1 | 20.4 / 20.5 | 12.9 / 13.7 |
-| sliding threshold, high: -30 / -10 dB (now -20) | 1.6 / 3.6 | 18.8 / 21.1 | 20.9 / 20.6 | 11.2 / 14.5 |
-| sliding threshold, low: -20 / 0 dB (now -10) | 2.5 / 2.9 | 20.1 / 20.1 | 20.6 / 20.5 | 12.6 / 14.4 |
+| as it is | 2.5 | 20.1 | 20.5 | 13.0 |
+| `giG` 100 / 1000 (now 300) | 3.6 / 2.1 | 20.7 / 19.2 | 20.5 / 20.7 | 14.2 / 13.3 |
+| `giV` 3 / 30 (now 10) | 2.0 / 3.6 | 19.2 / 20.7 | 20.7 / 20.5 | 13.6 / 14.3 |
+| `giM` 0.07 / 0.6 (now 0.2) | 1.4 / 3.8 | 18.8 / 21.2 | 20.5 / 19.6 | 10.8 / 16.9 |
+| `giStage` 7 / 9 dB (now 8.3) | 1.8 / 3.2 | 17.4 / 21.1 | 21.5 / 20.1 | 10.5 / 14.7 |
+| `giOver` 10 / 22 dB (now 16) | 2.5 / 2.5 | 19.8 / 20.2 | 20.4 / 20.5 | 13.0 / 12.6 |
+| `giSecond` 20 / 32 dB (now 26) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.5 | 12.9 / 12.9 |
+| `giCharge` 0.3 / 3 ms (now 1) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.4 | 13.1 / 13.7 |
+| sliding threshold, high: -30 / -10 dB (now -20) | 1.6 / 3.5 | 18.8 / 21.1 | 20.8 / 20.5 | 11.1 / 14.6 |
+| sliding threshold, low: -20 / 0 dB (now -10) | 2.5 / 2.9 | 20.1 / 20.1 | 20.6 / 20.5 | 12.5 / 14.4 |
 
 Every setting that lowers the added level on loud sounds also lowers the boost on quiet
 sounds or next to loud ones. **None changes the steepness of the curve**: the rise
@@ -137,18 +141,18 @@ in dB, in the quietest quarter and in the loudest quarter of the song, for bass 
 
 | Setting | bass quiet | bass loud | middle quiet | middle loud | treble quiet | treble loud |
 |---|---|---|---|---|---|---|
-| as it is | 2.6 | -1.7 | 5.6 | 1.6 | 8.6 | 2.3 |
-| `giG` 1000 | 2.6 | -2.4 | 5.3 | 1.3 | 8.3 | 1.8 |
-| `giV` 30 | 3.2 | 0.0 | 6.1 | 2.1 | 9.0 | 3.3 |
-| `giM` 0.03 | 1.2 | -2.2 | 4.4 | 1.5 | 6.9 | 1.6 |
-| `giStage` 7 dB | 1.6 | -2.3 | 4.4 | 1.2 | 6.9 | 1.4 |
-| sliding threshold, low, -20 dB | 2.5 | -2.2 | 5.6 | 1.6 | 8.6 | 2.3 |
+| as it is | 2.4 | -1.9 | 5.1 | 1.3 | 8.2 | 1.8 |
+| `giG` 1000 | 2.4 | -2.5 | 4.8 | 1.0 | 8.0 | 1.3 |
+| `giV` 30 | 2.9 | -0.3 | 5.5 | 1.8 | 8.5 | 2.6 |
+| `giM` 0.03 | 0.8 | -2.2 | 3.8 | 1.3 | 6.3 | 1.2 |
+| `giStage` 7 dB | 1.4 | -2.4 | 4.0 | 1.0 | 6.6 | 1.0 |
+| sliding threshold, low, -20 dB | 2.2 | -2.2 | 5.1 | 1.3 | 8.2 | 1.8 |
 
 These were measured on one 201 s track. The song agrees with the tones: the loudest
-parts get 1.3 to 2.3 dB added in the middle and treble (bass is turned down 1.7 dB), and
-the settings that reduce it also reduce the boost on quiet parts. The low sliding threshold at -20 dB is the exception: 0.5
-dB less on loud bass, the same on quiet bass. On tones it costs 0.3 dB of boost next to
-loud sounds on average, and up to 2.7 dB for single tones, so it was not used.
+parts get 1.3 to 1.8 dB added in the middle and treble (bass is turned down 1.9 dB), and
+the settings that reduce it also reduce the boost on quiet parts. The low sliding threshold
+at -20 dB is the exception: 0.3 dB less on loud bass and 0.2 dB less on quiet bass. On tones
+it costs 0.5 dB of boost next to loud sounds on average, so it was not used.
 
 ### Stronger limiting in each stage
 
@@ -159,14 +163,13 @@ strongly, together with a higher `giM`. **The code now uses `giV` 10 and `giM` 0
 |---|---|---|---|---|
 | `giV` 100, `giM` 0.1 | 4.3 | 21.1 | 20.9 | 13.6 |
 | `giV` 10, `giM` 0.1 | 1.7 | 19.0 | 20.7 | 11.5 |
-| `giV` 10, `giM` 0.2 (as it is) | 2.5 | 20.1 | 20.5 | 12.9 |
+| `giV` 10, `giM` 0.2 (as it is) | 2.5 | 20.1 | 20.5 | 13.0 |
 
 `giV` 10 with `giM` 0.2 adds much less on loud tones (2.5 against 4.3) and nearly keeps
-the average boost next to loud tones (12.9 against 13.6). Its costs: a very quiet 10 kHz
-tone gets 2 dB less boost, and a quiet 10 kHz tone next to a loud 3 kHz tone gets 5 dB
-instead of 7. At 1 kHz and -5 dB the difference is small (7 dB added against 8). The rise
-hardly moves. Switching modulation control off (`giM` 0) removes most of the boost next to
-loud tones (4.8 instead of 12.9), so that part is needed.
+the average boost next to loud tones (13.0 against 13.6). Its cost: a quiet 10 kHz tone
+next to a loud 3 kHz tone gets 5 dB instead of 7. The rise hardly moves. Switching
+modulation control off (`giM` 0) removes most of the boost next to loud tones (4.8
+instead of 13.0), so that part is needed.
 
 ### Further tests, old values against new
 
@@ -174,18 +177,18 @@ On the whole song (same method as above) the new values are better on loud parts
 
 | Values | bass quiet | bass loud | middle quiet | middle loud | treble quiet | treble loud |
 |---|---|---|---|---|---|---|
-| old (`giV` 100, `giM` 0.1) | 3.8 | 1.8 | 6.4 | 2.9 | 9.0 | 4.1 |
-| new (`giV` 10, `giM` 0.2) | 2.6 | -1.7 | 5.6 | 1.6 | 8.6 | 2.3 |
+| old (`giV` 100, `giM` 0.1) | 3.3 | 1.3 | 5.8 | 2.5 | 8.6 | 3.4 |
+| new (`giV` 10, `giM` 0.2) | 2.4 | -1.9 | 5.1 | 1.3 | 8.2 | 1.8 |
 
 A tone that jumps from very quiet to loud goes above its settled level for a moment
 (first 30 ms):
 
 | Tone | 50 Hz | 100 Hz | 1 kHz | 5 kHz | 10 kHz |
 |---|---|---|---|---|---|
-| old values | +2.8 dB | +0.6 dB | +3.8 dB | +10.5 dB | +15.8 dB |
-| new values | +0.3 dB | -0.3 dB | +2.7 dB | +12.3 dB | +15.7 dB |
+| old values | +3.0 dB | +0.5 dB | +2.2 dB | +9.6 dB | +15.6 dB |
+| new values | +5.2 dB | +1.8 dB | +1.4 dB | +11.8 dB | +15.4 dB |
 
-**Sudden loud treble overshoots by up to 16 dB**, with the old and the new values. The
+**Sudden loud treble overshoots by up to 15 dB**, with the old and the new values. The
 overshoot suppressors do not hold it back enough.
 
 Silence stays silent. Full-scale noise and a full-scale square wave give no invalid
@@ -221,7 +224,7 @@ modulation control), in dB added, next to the code as measured at 1 kHz:
 
 The straight line alone would already reach nearly nothing added at -5 dB. The extra
 6 dB in the code comes from the parts left out of this calculation. Modulation control is
-one: with `giM` 0 and `giV` 3 the code adds 2 dB at -5 dB. But modulation control is also
+one: with `giM` 0 and `giV` 3 the code adds 0.8 dB on average at -5 and 0 dB (2.5 as it is). But modulation control is also
 what keeps quiet sounds boosted next to loud ones.
 
 ### With noise as test signal
@@ -232,10 +235,10 @@ dB added per octave. Levels are total level relative to the reference level.
 | Pink noise at | 63 | 250 | 1k | 4k | 16k Hz |
 |---|---|---|---|---|---|
 | -70 | 15 | 18 | 23 | 24 | 18 |
-| -50 | 11 | 12 | 16 | 17 | 10 |
-| -30 | 5 | 6 | 9 | 10 | 3 |
-| -10 | 1 | 1 | 3 | 3 | -3 |
-| 0 | -1 | 1 | 2 | 1 | -7 |
+| -50 | 11 | 14 | 17 | 18 | 11 |
+| -30 | 8 | 9 | 11 | 12 | 5 |
+| -10 | 3 | 2 | 5 | 7 | 0 |
+| 0 | 0 | 1 | 2 | 2 | -5 |
 
 This follows the paper's idea well: full boost when quiet, about nothing added when loud.
 
@@ -262,9 +265,9 @@ clean. The boost is now limited (filter pole 0.999 instead of 0.99999).
 | Everything that is not the tone, below the tone | 100 Hz | 1 kHz | 5 kHz |
 |---|---|---|---|
 | before, after 0.5 s | 24 dB | 18 dB | 8 dB |
-| after the change, after 0.5 s | 41 dB | 37 dB | 26 dB (58 dB after 1 s) |
+| after the change, after 0.5 s | 41 dB | 33 dB | 26 dB (58 dB after 1 s) |
 
-With a loud octave of noise the other octaves now rise at most 20 dB (before: 31). The
+With a loud octave of noise the other octaves now rise at most 22 dB (before: 31). The
 cost: a sudden loud 5 kHz tone goes 12 dB above its settled level for 15 ms, and the
 difference from the paper's graphs grew from 3.3 to 3.7 dB on average. This replaces the
 noise and overshoot figures above.
@@ -292,9 +295,9 @@ python3 sr-record-check.py
 ```
 
 It plays test tones and compares the boost with 52 values read by eye from Figs. 12-16
-(pp. 114-116) of the paper (accurate to about 1 to 2 dB). The average difference is 3.7 dB
-and the worst point is 12 dB (a quiet 200 Hz tone next to a loud 800 Hz tone: the paper
-boosts it by 6 dB, the code turns it down by 6 dB).
+(pp. 114-116) of the paper (accurate to about 1 to 2 dB). The average difference is 3.3 dB,
+half of the points are within 2.1 dB, and the worst point is 9.6 dB (a quiet 200 Hz tone
+next to a loud 800 Hz tone: the paper boosts it by 6 dB, the code turns it down by 3.6 dB).
 
 ```
 python3 spectrum-compare.py original.wav processed.wav
@@ -305,8 +308,7 @@ Prints how the average spectrum of a processed file differs from the original.
 ## Behaviour compared with the paper's text
 
 Measured with single tones on 2026-12-22. Levels are in dB relative to the reference
-level, which is -20 dBFS inside Csound. `sr-record.sh` lowers the input by 8 dB, so for
-your file the reference level is at -12 dBFS.
+level, which is -14 dBFS. `sr-record.sh` does not change the input level.
 
 **The code does not fully follow the paper: the curve is too flat, and loud sounds
 still get added level.**
@@ -329,14 +331,14 @@ The curve, as dB added to a single tone:
 |---|---|---|---|
 | -70 | 16 | 23 | 20 |
 | -60 | 16 | 23 | 19 |
-| -50 | 14 | 20 | 14 |
-| -40 | 12 | 17 | 11 |
+| -50 | 13 | 20 | 14 |
+| -40 | 11 | 17 | 11 |
 | -30 | 9 | 16 | 7 |
-| -20 | 6 | 10 | 5 |
+| -20 | 7 | 10 | 5 |
 | -10 | 3 | 8 | 1 |
 | -5 | 2 | 7 | 0 |
 | 0 | 1 | 4 | -2 |
-| +10 | 0 | 1 | -3 |
+| +10 | 0 | 1 | -2 |
 
 
 ## Peaks over full scale
@@ -344,13 +346,14 @@ The curve, as dB added to a single tone:
 Moved here from the README.
 
 **Without `--limit` the output can go over full scale.** On the song tested (own peak -1.5
-dB) the output peaks at +0.2 dB. On seven 30 s excerpts of a CD album (lossless, peaks
+dB) the output peaks at -1.1 dB. On seven 30 s excerpts of a CD album (lossless, peaks
 between 0.66 and 0.99 before), the output peak is higher than the input peak in every one,
-by 1.1 to 9.8 dB. Three tracks go over full scale by a lot: 171 samples up to +9.8 dB, 97
-samples up to +5.4 dB, and 18 samples up to +0.8 dB; one more has a single sample at
-+0.1 dB. On lossy music with its peak lowered to -1 dB, five of seven stayed at or below
-that peak and the other two had a few samples at +1 dB and +7.5 dB. A sudden full scale
-click, like a 909 kick, reaches +12 dB for a few milliseconds. The 32-bit float WAV keeps those peaks, so the file itself is not clipped.
+by 1.2 to 9.9 dB. Three tracks go over full scale: 84 samples up to +9.8 dB, 82 samples up
+to +5.4 dB, and 7 samples up to +0.9 dB; one more has a single sample at +0.1 dB. On seven
+excerpts of lossy music with the peak lowered to -1 dB, five ended 0.8 to 3.2 dB below that
+peak, one (Gaiser) had 3 samples up to +1.0 dB, and one (Entombed) a single sample at
++7.5 dB. A sudden full scale click, like a real 909 kick, reaches +12.4 dB for a few
+milliseconds. The 32-bit float WAV keeps those peaks, so the file itself is not clipped.
 It can clip when it is played, because a sound card cannot go above full scale, and it
 will clip if it is converted to MP3 or 16-bit as it is. Lowering it by 4 dB is enough for
 some music, but not for loud CD tracks (up to 10 dB) or single spikes:
@@ -361,5 +364,5 @@ ffmpeg -i song-rec.wav -af volume=-4dB song-rec.mp3       # to make a copy
 ```
 
 With `--limit` only the loudest moments are changed, and the highest sample stayed below
-0.97 (-0.3 dB) in every test (0.92 on the CD album), so it does not clip. Use it for a file that goes to 16-bit
+0.97 (-0.3 dB) in every test (0.91 to 0.92 on the CD album), so it does not clip. Use it for a file that goes to 16-bit
 or MP3.

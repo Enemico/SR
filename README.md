@@ -47,6 +47,11 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
 | `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
+The code takes Dolby level, the reference level of SR, as +4 dBu (0 VU). With the
+European alignment of 0 dBu = -18 dBFS (EBU R68) that is -14 dBFS in the file. The
+input is not changed, so a file is processed as if its -14 dBFS level were Dolby level
+(`giRef` in `sr-record.csd`). The paper does not give this level.
+
 **Without `--limit` the output can go over full scale**, in short spikes at sudden loud
 starts and more on loud music. The 32-bit float WAV keeps those peaks, so the file itself
 is not clipped. It can clip when it is played, because a sound card cannot go above full
@@ -156,6 +161,7 @@ and the open fault are in [NOTES.md](NOTES.md).
 | Missing | What the code does now | Name in `sr-record.csd` |
 |---|---|---|
 | Type of the FETs that move the bands, the resistors around them, and how the control voltage moves the band | a straight-line FET law with guessed values 300 and 10 | `giG`, `giV` |
+| Level in the file that is Dolby level (the paper gives none) | +4 dBu, which is -14 dBFS (EBU R68) | `giRef` |
 | Thresholds of the sliding bands | 20 dB (high) and 10 dB (low) below the fixed bands | `islidelimit` |
 | Modulation control strengths, MC1 to MC8 | 0.2 for all | `giM` |
 | Values of the two all-pass networks (paths MC1 and MC4, Fig. 8, p. 108) | left out | |
