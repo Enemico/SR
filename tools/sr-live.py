@@ -22,27 +22,29 @@ def start():
         orc = re.sub(rf"({stage}Stage [^\n]*?), {value}\b", rf"\1, {name}", orc)
         orc = orc.replace("giRef = ", f"{name} = {value}\ngiRef = ", 1)
     # two switches for the low band stages: giPulse = 0 removes the bass pulse, giSmooth stretches the fast smoothing
-    for old, new in (("* ilim / (0.02 * kr)", "* ilim / (0.02 * kr) * giPulse"),
-                     ("a(kmc6), a(0)), 0.015", "a(kmc6), a(0)), 0.015 * giSmooth"),
-                     ("a(kmc4), a(0)), 0.0075", "a(kmc4), a(0)), 0.0075 * giSmooth")):
-        assert old in orc, old
-        orc = orc.replace(old, new)
-    orc = orc.replace("giRef = ", "giPulse = 1\ngiSmooth = 1\ngiRef = ", 1)
-    # record the middle low stage: its two control values and the two modulation control signals it gets
     low = orc[orc.index("opcode LowStage"):]
     low = low[:low.index("endop")]
-    orc = orc.replace(low, low.replace("  xout aout * giStage", "  if ithr == giL2 then\n    gkcf = kcf / ilim\n    gkcs = kcs / islim\n    gkm4 = kmc4 / islim\n    gkm6 = kmc6 / ilim\n  endif\n  xout aout * giStage"))
+    new = low
+    for old, repl in (("* ifixedlimit / (0.02 * kr)", "* ifixedlimit / (0.02 * kr) * giPulse"),
+                      ("giFixedFast", "(giFixedFast * giSmooth)"),
+                      ("giLowSlideFast", "(giLowSlideFast * giSmooth)")):
+        assert old in new, old
+        new = new.replace(old, repl)
+    # record the middle low stage: its two control values and the two modulation control signals it gets
+    new = new.replace("  xout aout * giStage", "  if ithreshold == giL2 then\n    gkcf = kFixedControl / ifixedlimit\n    gkcs = kSlideControl / islidelimit\n    gkm4 = kMC4 / islidelimit\n    gkm6 = kMC6 / ifixedlimit\n  endif\n  xout aout * giStage")
+    orc = orc.replace(low, new)
+    orc = orc.replace("giRef = ", "giPulse = 1\ngiSmooth = 1\ngiRef = ", 1)
     orc = "gkcf init 0\ngkcs init 0\ngkm4 init 0\ngkm6 init 0\ngiDump = 0\n" + orc if False else orc.replace("giRef = ", "gkcf init 0\ngkcs init 0\ngkm4 init 0\ngkm6 init 0\ngiDump = 0\ngiRef = ", 1)
     # the paper's phase shifter on modulation control 4 (p. 107), missing in the repo; giAP = its frequency, 0 = off
-    old = "  a4 = abs(at)                              ; MC4\n"
+    old = "  aMC4 = abs(aLow200)\n"
     assert old in orc, old
-    orc = orc.replace(old, "  if giAP > 0 then\n    alp zdf_1pole at, giAP\n    at = 2 * alp - at\n  endif\n" + old)
+    orc = orc.replace(old, "  if giAP > 0 then\n    alp zdf_1pole aLow200, giAP\n    aLow200 = 2 * alp - aLow200\n  endif\n" + old)
     orc = orc.replace("giRef = ", "giAP = 0\ngiRef = ", 1)
     # stretch the two slow times of the low stages: giSlide = the 150 ms (sliding band), giFixed = the 300 ms (fixed)
     low = orc[orc.index("opcode LowStage"):]
     low = low[:low.index("endop")]
-    assert "(0.15 * kr)" in low and "(0.3 * kr)" in low
-    orc = orc.replace(low, low.replace("(0.15 * kr)", "(0.15 * giSlide * kr)").replace("(0.3 * kr)", "(0.3 * giFixed * kr)"))
+    assert "giLowSlideSlow" in low and "giLowFixedSlow" in low
+    orc = orc.replace(low, low.replace("giLowSlideSlow", "(giLowSlideSlow * giSlide)").replace("giLowFixedSlow", "(giLowFixedSlow * giFixed)"))
     orc = orc.replace("giRef = ", "giSlide = 1\ngiFixed = 1\ngiRef = ", 1)
     add = lambda form: "\n".join(form.format(n=n, f=f) for n, f in enumerate(PROBES))
     orc += f"""

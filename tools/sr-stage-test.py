@@ -113,8 +113,9 @@ BANDS = """ah Band ain, %d, 1
 # The paper's two treble and deep bass cuts, copied from the repo code: spectral skewing before the stages
 # (p. 106) and antisaturation on the main path after the second stages (section 2.7).
 csd = open(os.path.join(REPO, "sr-record.csd")).read()
-skew = csd[csd.index("  iw = 2 * $M_PI * 12000"):csd.index("  k1, k2, k3, k4")]
-antisat = csd[csd.index("  amain = a1 + ah2\n"):csd.index("  xout amain + al2 + ah3")]
+skew = csd[csd.index("  iw = 2 * $M_PI * 12000"):csd.index("  kMC1, kMC2")].replace("askewed", "as")
+antisat = csd[csd.index("  acombined = aSum1 + aHigh2\n"):csd.index("  xout acombined + aLow2 + aHigh3")]
+antisat = antisat.replace("acombined", "amain").replace("aSum1", "a1").replace("aHigh2", "ah2")
 lines = BANDS.replace("Band ain,", "Band as,").replace("a1 = ain +", "a1 = as +").split("\n")
 lines = [l.replace("  ah Band a1", "  ah2 Band a1").replace("  al Band a1", "  al2 Band a1") for l in lines]
 i = next(n for n, l in enumerate(lines) if l.startswith("  a2 ="))

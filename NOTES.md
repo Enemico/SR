@@ -76,8 +76,14 @@ Also seen: the control values of that stage swing 6 to 10 times a second on a st
 The swing does not follow the tone's frequency. Its cause is unknown; the 300 ms time does
 not set its speed in any consistent way.
 
-Next: record what goes into the sliding band control and see which part pushes it (the
-steady signal, the overshoot suppressors or the bass pulse).
+Recorded (`giM` 0.8, loud 800 Hz tone, middle low stage): the bass pulse stays at 0, and the
+primary suppressor only gives single spikes. The swing is in the detector part of the
+sliding band control: that signal swings 64% at 7 Hz, the control itself 15%. Taking the
+suppressors out of the stage (sliding band, fixed band or both) leaves the swing, and the
+tone's side lines at 790 and 810 Hz (30 dB under the tone), as they were. The sound at
+100-400 Hz (about 67 dB under the tone) got 5 to 17 dB lower in one run and did not go away.
+Next: find what makes the detector swing (the 80 Hz weighted signal minus the MC4 signal,
+both rectified sample by sample, is the first thing to look at).
 
 ## Tools
 

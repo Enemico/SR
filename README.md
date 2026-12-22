@@ -340,7 +340,7 @@ frequency sound that is not in the input) are in [NOTES.md](NOTES.md).
 | Missing | What the code does now | Name in `sr-record.csd` |
 |---|---|---|
 | Type of the FETs that move the bands, the resistors around them, and how the control voltage moves the band | a straight-line FET law with guessed values 300 and 10 | `giG`, `giV` |
-| Thresholds of the sliding bands | 20 dB (high) and 10 dB (low) below the fixed bands | `islim` |
+| Thresholds of the sliding bands | 20 dB (high) and 10 dB (low) below the fixed bands | `islidelimit` |
 | Modulation control strengths, MC1 to MC8 | 0.2 for all | `giM` |
 | Values of the two all-pass networks (paths MC1 and MC4, Fig. 8, p. 108) | left out | |
 | Overshoot thresholds | 16 dB and 26 dB above the stage threshold (the paper says "about 10 dB" for the first) | `giOver`, `giSecond` |

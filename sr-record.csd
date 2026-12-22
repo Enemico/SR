@@ -6,17 +6,26 @@
 ;   Fig. 1, p. 101   whole process          Fig. 9, p. 109    high frequency stage
 ;   Fig. 3, p. 102   fixed + sliding band   Fig. 10, p. 111   low frequency stage, steady state
 ;   Fig. 8, p. 108   modulation control     Fig. 11, p. 113   low frequency stage, with transients
-; Each opcode is one box group of a figure. Numbers Dolby did not publish are guesses
+; Each opcode is one group of boxes of a figure. Numbers Dolby did not publish are guesses
 ; (marked "guess"). Missing: the two all-pass networks in figure 8.
 ; The goal is to add the SR sound to digital files, so there is no playback half here.
-; Filters used: zdf_1pole (one pole), butterlp/butterhp (two poles), tone (smoothing),
-; filter2 (undoes the 400 Hz high-pass).
+; Filters used: zdf_1pole (one pole), butterhp (two poles), tone (smoothing),
+; filter2 (the 400 Hz high-pass undone, and the 12 kHz low-pass).
+;
+; How to read the names: a variable is a name for a value that the program keeps, for example
+; "giM = 0.2" means that giM stands for 0.2 wherever it is used. The first letter says what kind of value:
+;   i = a number set once, k = a number that changes with time, a = a sound (one value per sample).
+;   gi = a number for the whole file (the settings below).
+; "Fixed band" and "sliding band" are the two bands of figure 3. A "control" is the slowly
+; changing number that a stage uses to decide how much to boost (the control voltage in the paper).
+; "MC1" to "MC8" are the modulation control signals of figure 8 (kMC1 ... kMC8 here).
 <CsInstruments>
 sr = 44100          ; default only: sr-record.sh sets the rate of the input file
 ksmps = 1           ; 1 sample per block; sr-record.sh --fast changes this to 10
 nchnls = 2
 0dbfs = 1
 
+; ---- settings ----
 giRef = ampdbfs(-20)         ; assumed tape reference level
 giStage = ampdb(8.3) - 1     ; boost of one stage (guess; p. 100: "somewhat over 8 dB")
 giG = 300                    ; series resistance times full-on FET conductance (guess)
@@ -30,6 +39,15 @@ giSecond = ampdb(26) - 1     ; secondary suppressor threshold (guess)
 giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
 giOut = 1                    ; output level (sr-record.sh sets +8 dB, undoing its -8 dB on the input)
 giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
+
+; ---- times in seconds (pp. 110-112) ----
+giFixedFast = 0.015          ; fixed band control, first smoothing, both stage kinds
+giHighFixedSlow = 0.16       ; high frequency stage, fixed band control, second smoothing
+giHighSlideFast = 0.005      ; high frequency stage, sliding band control, first smoothing
+giHighSlideSlow = 0.08       ; high frequency stage, sliding band control, second smoothing
+giLowFixedSlow = 0.3         ; low frequency stage, fixed band control, second smoothing
+giLowSlideFast = 0.0075      ; low frequency stage, sliding band control, first smoothing
+giLowSlideSlow = 0.15        ; low frequency stage, sliding band control, second smoothing
 
 ; largest absolute value inside the block, so that no peak is missed
 opcode Peak, k, a
@@ -45,10 +63,16 @@ opcode Smooth, a, ai
   xout aout
 endop
 
+; moves kold towards ktarget with time constant itime (one step per block)
+opcode Follow, k, kki
+  kold, ktarget, itime xin
+  xout kold + (ktarget - kold) * (1 - exp(-1 / (itime * kr)))
+endop
+
 ; a suppressor charging an integrator through a diode: only upwards
 opcode Diode, k, kk
-  kint, kos xin
-  xout kint + max(kos - kint, 0) * (1 - exp(-1 / (giCharge * kr)))
+  kcontrol, kovershoot xin
+  xout kcontrol + max(kovershoot - kcontrol, 0) * (1 - exp(-1 / (giCharge * kr)))
 endop
 
 ; FET used as a variable resistor: conductance rises with control, stops at full on
@@ -58,133 +82,147 @@ opcode Conductance, k, k
 endop
 
 ; ---- Fig. 8, p. 108: modulation control (text pp. 107-108) ----
+; ain = the sound after the second stage adder, askewed = the skewed input of the whole process
 opcode ModulationControl, kkkkkkkk, aa
-  ap2, as xin
-  a1 zdf_1pole ap2, 3000, 1
-  a1 = abs(a1)                              ; MC1
-  at Smooth a1, 0.001
-  a2 Smooth at, 0.001                       ; MC2
-  at zdf_1pole ap2, 400
-  at zdf_1pole at, 800
-  a3 = abs(at)                              ; MC3
-  at zdf_1pole ap2, 200
-  a4 = abs(at)                              ; MC4
-  at Smooth a4, 0.002
-  a5 Smooth at, 0.002                       ; MC5
-  at zdf_1pole ap2, 800, 1
-  at zdf_1pole at, 1600, 1
-  a6 = abs(at)                              ; MC6
-  at Smooth a6, 0.002
-  a7 Smooth at, 0.002                       ; MC7
-  at zdf_1pole as, 5000, 1
-  at = abs(at)
-  at zdf_1pole at, 10610, 1                 ; differentiator, 15 microseconds
-  at zdf_1pole at, 10610, 1                 ; second differentiator
-  ; MC8 input is taken after the skewing (Fig. 1, p. 101)
-  k8 init 0
-  k8 = max(Peak(at), k8 * exp(-1 / (0.03 * kr)))     ; MC8, peak hold
-  xout k(a1) * giM, k(a2) * giM, k(a3) * giM, k(a4) * giM, k(a5) * giM, k(a6) * giM, k(a7) * giM, k8 * giM
+  ain, askewed xin
+
+  ; MC1 and MC2: above 3 kHz
+  aHigh3k zdf_1pole ain, 3000, 1
+  aMC1 = abs(aHigh3k)
+  aMC1Smooth Smooth aMC1, 0.001
+  aMC2 Smooth aMC1Smooth, 0.001
+
+  ; MC3: 400 Hz and 800 Hz low-pass
+  aLow400 zdf_1pole ain, 400
+  aLow800 zdf_1pole aLow400, 800
+  aMC3 = abs(aLow800)
+
+  ; MC4 and MC5: 200 Hz low-pass
+  aLow200 zdf_1pole ain, 200
+  aMC4 = abs(aLow200)
+  aMC4Smooth Smooth aMC4, 0.002
+  aMC5 Smooth aMC4Smooth, 0.002
+
+  ; MC6 and MC7: above 800 Hz and 1600 Hz
+  aHigh800 zdf_1pole ain, 800, 1
+  aHigh1600 zdf_1pole aHigh800, 1600, 1
+  aMC6 = abs(aHigh1600)
+  aMC6Smooth Smooth aMC6, 0.002
+  aMC7 Smooth aMC6Smooth, 0.002
+
+  ; MC8: above 5 kHz, then two differentiators of 15 microseconds, then a 30 ms peak hold.
+  ; The input is taken after the skewing (Fig. 1, p. 101)
+  aHigh5k zdf_1pole askewed, 5000, 1
+  aRectified = abs(aHigh5k)
+  aDiff1 zdf_1pole aRectified, 10610, 1
+  aDiff2 zdf_1pole aDiff1, 10610, 1
+  kMC8 init 0
+  kMC8 = max(Peak(aDiff2), kMC8 * exp(-1 / (0.03 * kr)))
+
+  xout k(aMC1) * giM, k(aMC2) * giM, k(aMC3) * giM, k(aMC4) * giM, k(aMC5) * giM, k(aMC6) * giM, k(aMC7) * giM, kMC8 * giM
 endop
 
 ; ---- Fig. 9, p. 109: high frequency stage (text pp. 108, 110-111) ----
-; iLLS = 1 for the low level stage, ithr = stage threshold (p. 106: -30, -48, -62 dB)
+; ilowlevel = 1 for the low level stage, ithreshold = stage threshold (p. 106: -30, -48, -62 dB)
 opcode HighStage, a, akkkii
-  ain, kmc1, kmc2, kmc3, ithr, iLLS xin
-  ilim = giRef * ampdb(ithr)                ; fixed band threshold
-  islim = ilim * ampdb(-20)                 ; sliding band threshold (guess)
-  kcf init 0                                ; control voltages, from the previous sample
-  kcs init 0
+  ain, kMC1, kMC2, kMC3, ithreshold, ilowlevel xin
+  ifixedlimit = giRef * ampdb(ithreshold)   ; fixed band threshold
+  islidelimit = ifixedlimit * ampdb(-20)    ; sliding band threshold (guess)
+  kFixedControl init 0                      ; the two controls, kept from the previous sample
+  kSlideControl init 0
 
-  ax zdf_1pole ain, 800, 1                  ; 800 Hz and 400 Hz input filters (Fig. 9, p. 109)
-  ax zdf_1pole ax, 400, 1
+  ; 800 Hz and 400 Hz input filters (Fig. 9, p. 109)
+  aHigh800 zdf_1pole ain, 800, 1
+  ainput zdf_1pole aHigh800, 400, 1
 
-  kGf Conductance kcf / ilim - 1
-  kGs Conductance kcs / islim - 1
-  kfc = min(400 * (1 + kGs), 0.5 * sr)
+  ; the two controls turn the two bands up and down
+  kFixedConductance Conductance kFixedControl / ifixedlimit - 1
+  kSlideConductance Conductance kSlideControl / islidelimit - 1
+  kcorner = min(400 * (1 + kSlideConductance), 0.5 * sr)
 
-  aF = ax * (1 / (1 + kGf))                 ; fixed band, RVf (Fig. 9, p. 109)
-  az = ax - aF                              ; sliding band RVs, stacked on the fixed band (Fig. 3 and Eq. 1, p. 102)
-  alow zdf_1pole az, kfc
-  anode = aF + az - alow * (1 - 400 / kfc)
+  aFixedBand = ainput * (1 / (1 + kFixedConductance))   ; RVf (Fig. 9, p. 109)
+  aSlideBand = ainput - aFixedBand          ; RVs, stacked on the fixed band (Fig. 3 and Eq. 1, p. 102)
+  aSlideLow zdf_1pole aSlideBand, kcorner
+  anode = aFixedBand + aSlideBand - aSlideLow * (1 - 400 / kcorner)
   ig = tan($M_PI * 400 / sr)
   aout filter2 anode, 2, 1, 1 + ig, (ig - 1) * 0.999, -0.999   ; 400 Hz output filter (Fig. 9, p. 109); 0.999 limits its boost near 0 Hz
 
   ; fixed band control: main and pass-band circuits (15 ms), maximum selector, 160 ms, suppressor (p. 110)
-  amain Smooth max(abs(aF) - a(kmc3), a(0)), 0.015
-  a16 zdf_1pole aF, 1600, 1
-  apass Smooth abs(a16), 0.015
-  ksel = max(k(amain), k(apass))
-  kosf = max(Peak(aF) - kmc3 - giOver * ilim, 0)
-  kint = kcf + (ksel - kcf) * (1 - exp(-1 / (0.16 * kr)))
-  kcf Diode kint, kosf
+  aMain Smooth max(abs(aFixedBand) - a(kMC3), a(0)), giFixedFast
+  aHigh1600 zdf_1pole aFixedBand, 1600, 1
+  aPass Smooth abs(aHigh1600), giFixedFast
+  kSelected = max(k(aMain), k(aPass))
+  kOvershoot = max(Peak(aFixedBand) - kMC3 - giOver * ifixedlimit, 0)
+  kNew Follow kFixedControl, kSelected, giHighFixedSlow
+  kFixedControl Diode kNew, kOvershoot
 
   ; sliding band control: output minus fixed band signals, 10 kHz weighting, 5 ms then 80 ms (p. 110)
   ; the second subtraction is for the low level stage only ("LLS only" in Fig. 9, p. 109)
-  au = aout - a16 - aF * iLLS
-  aw zdf_1pole au, 10000, 1
-  ac1 Smooth max(abs(aw) - a(kmc1), a(0)), 0.005
-  kosp = max(Peak(aw) - kmc2 - giOver * islim, 0)         ; primary suppressor (pp. 110-111)
-  koss = max(Peak(aF) - kmc3 - giSecond * ilim, 0)        ; secondary suppressor (pp. 110-111)
-  kint = kcs + (k(ac1) - kcs) * (1 - exp(-1 / (0.08 * kr)))
-  kcs Diode kint, max(kosp, koss)
+  aRest = aout - aHigh1600 - aFixedBand * ilowlevel
+  aWeighted zdf_1pole aRest, 10000, 1
+  aSlideMain Smooth max(abs(aWeighted) - a(kMC1), a(0)), giHighSlideFast
+  kPrimary = max(Peak(aWeighted) - kMC2 - giOver * islidelimit, 0)               ; primary suppressor (pp. 110-111)
+  kSecondary = max(Peak(aFixedBand) - kMC3 - giSecond * ifixedlimit, 0)          ; secondary suppressor (pp. 110-111)
+  kNew Follow kSlideControl, k(aSlideMain), giHighSlideSlow
+  kSlideControl Diode kNew, max(kPrimary, kSecondary)
 
   xout aout * giStage
 endop
 
 ; ---- Figs. 10 and 11, pp. 111 and 113: low frequency stage (text pp. 111-112, 114) ----
 opcode LowStage, a, akkkkki
-  ain, kmc4, kmc5, kmc6, kmc7, kmc8, ithr xin
-  ilim = giRef * ampdb(ithr)                ; fixed band threshold
-  islim = ilim * ampdb(-10)                 ; sliding band threshold (guess)
-  kcf init 0
-  kcs init 0
+  ain, kMC4, kMC5, kMC6, kMC7, kMC8, ithreshold xin
+  ifixedlimit = giRef * ampdb(ithreshold)   ; fixed band threshold
+  islidelimit = ifixedlimit * ampdb(-10)    ; sliding band threshold (guess)
+  kFixedControl init 0                      ; the two controls, kept from the previous sample
+  kSlideControl init 0
 
-  kGf Conductance kcf / ilim - 1
-  kGs Conductance kcs / islim - 1
-  kfc = max(1600 / (1 + kGs), 10)
+  kFixedConductance Conductance kFixedControl / ifixedlimit - 1
+  kSlideConductance Conductance kSlideControl / islidelimit - 1
+  kcorner = max(1600 / (1 + kSlideConductance), 10)
 
-  aF = ain * (1 / (1 + kGf))                ; fixed band
-  az = ain - aF                             ; sliding band (acts downwards)
-  alow zdf_1pole az, kfc
-  ; the sliding band acts downwards, on a simulated inductor (Fig. 10, p. 111)
-  anode = aF + az - (az - alow) * (1 - kfc / 1600)
-  aout zdf_1pole anode, 800                 ; 800 Hz filter comes last (p. 111)
+  aFixedBand = ain * (1 / (1 + kFixedConductance))
+  aSlideBand = ain - aFixedBand             ; the sliding band acts downwards
+  aSlideLow zdf_1pole aSlideBand, kcorner
+  ; a simulated inductor (Fig. 10, p. 111)
+  anode = aFixedBand + aSlideBand - (aSlideBand - aSlideLow) * (1 - kcorner / 1600)
+  aout zdf_1pole anode, 800                 ; the 800 Hz filter comes last (p. 111)
 
   ; fixed band control: 800 Hz and 1.6 kHz weighting, main and pass-band circuits (15 ms), 300 ms (p. 112)
-  aW zdf_1pole aF, 800
-  aW zdf_1pole aW, 1600
-  at2 zdf_1pole aW, 200, 1                  ; Fig. 11, p. 113; Fig. 10 leaves this filter out (p. 114)
-  amain Smooth max(abs(at2) - a(kmc6), a(0)), 0.015
-  aW4 zdf_1pole aW, 400
-  apass Smooth abs(aW4), 0.015
-  ksel = max(k(amain), k(apass))
+  aLow800 zdf_1pole aFixedBand, 800
+  aWeighted zdf_1pole aLow800, 1600
+  aHigh200 zdf_1pole aWeighted, 200, 1      ; Fig. 11, p. 113; Fig. 10 leaves this filter out (p. 114)
+  aMain Smooth max(abs(aHigh200) - a(kMC6), a(0)), giFixedFast
+  aLow400 zdf_1pole aWeighted, 400
+  aPass Smooth abs(aLow400), giFixedFast
+  kSelected = max(k(aMain), k(aPass))
 
   ; overshoot suppressors (Fig. 11, p. 113; text pp. 112 and 114)
-  at zdf_1pole aF, 200, 1
-  kosf = max(Peak(at) - kmc7 - kmc8 - giOverLF * ilim, 0)             ; fixed, primary
-  koss = max(Peak(at2) - kmc6 - giSecond * ilim, 0)                   ; secondary
-  at3 zdf_1pole anode, 200, 1
-  koslide = max(Peak(at3) - kmc7 - kmc8 - kmc5 - giOverLF * islim, 0) ; sliding, primary
+  aFixedHigh200 zdf_1pole aFixedBand, 200, 1
+  kFixedPrimary = max(Peak(aFixedHigh200) - kMC7 - kMC8 - giOverLF * ifixedlimit, 0)
+  kSecondary = max(Peak(aHigh200) - kMC6 - giSecond * ifixedlimit, 0)
+  anodeHigh200 zdf_1pole anode, 200, 1
+  kSlidePrimary = max(Peak(anodeHigh200) - kMC7 - kMC8 - kMC5 - giOverLF * islidelimit, 0)
 
   ; low frequency overshoot suppressor: a pulse at the start of a loud bass sound
   ; (bottom of Fig. 11, p. 113; 20 ms, p. 114)
-  kq = min(max((Peak(aW4) - kmc6 - kcf) / ilim * 10, 0), 1)
+  kq = min(max((Peak(aLow400) - kMC6 - kFixedControl) / ifixedlimit * 10, 0), 1)
   kpeak init 0
   kpeak = max(kq, kpeak * exp(-1 / (0.02 * kr)))       ; peak hold
-  aslow Smooth a(kpeak), 0.02
-  kpulse = max(kpeak - k(aslow), 0) * ilim / (0.02 * kr)
+  aSlowPeak Smooth a(kpeak), 0.02
+  kpulse = max(kpeak - k(aSlowPeak), 0) * ifixedlimit / (0.02 * kr)
 
-  kint = kcf + (ksel - kcf) * (1 - exp(-1 / (0.3 * kr)))
-  kint Diode kint, max(kosf, koss)
-  kcf = kint + kpulse
+  kNew Follow kFixedControl, kSelected, giLowFixedSlow
+  kNew Diode kNew, max(kFixedPrimary, kSecondary)
+  kFixedControl = kNew + kpulse
 
   ; sliding band control: output minus fixed band signal, 80 Hz weighting, 7.5 ms then 150 ms (p. 112)
-  au = aout - aW4
-  aw zdf_1pole au, 80
-  ac1 Smooth max(abs(aw) - a(kmc4), a(0)), 0.0075
-  kint = kcs + (k(ac1) - kcs) * (1 - exp(-1 / (0.15 * kr)))
-  kint Diode kint, max(koslide, koss)
-  kcs = kint + kpulse
+  aRest = aout - aLow400
+  aWeightedSlide zdf_1pole aRest, 80
+  aSlideMain Smooth max(abs(aWeightedSlide) - a(kMC4), a(0)), giLowSlideFast
+  kNew Follow kSlideControl, k(aSlideMain), giLowSlideSlow
+  kNew Diode kNew, max(kSlidePrimary, kSecondary)
+  kSlideControl = kNew + kpulse
 
   xout aout * giStage
 endop
@@ -192,7 +230,7 @@ endop
 ; ---- Fig. 1, p. 101: the whole recording half ----
 opcode Record, a, a
   ain xin
-  ap2 init 0                                ; second stage adder, previous sample
+  aPrevSum init 0                           ; second stage adder, previous sample
 
   ; spectral skewing: two pole filters, turned into shelves of limited depth (section 2.6, p. 106)
   ; 12 kHz low-pass. butterlp cuts 11 dB too much at 18 kHz at 44.1 kHz, so the coefficients are
@@ -205,28 +243,29 @@ opcode Record, a, a
   iA1 = (1 - ia1 + ia2) ^ 2
   iB1 = ((iA0 * (1 - isq) + iA1 * isq - 16 * ia2 * isq * (1 - isq)) * 0.5 - iA0 * (1 - isq)) / isq
   ib0 = (sqrt(iA0) + sqrt(max(iB1, 0))) / 2
-  at filter2 ain, 2, 2, ib0, sqrt(iA0) - ib0, ia1, ia2
-  as = at + (ain - at) * ampdb(-35)
-  at butterhp as, 40
-  as = at + (as - at) * ampdb(-25)
+  aLow12k filter2 ain, 2, 2, ib0, sqrt(iA0) - ib0, ia1, ia2
+  aTopCut = aLow12k + (ain - aLow12k) * ampdb(-35)
+  aHigh40 butterhp aTopCut, 40
+  askewed = aHigh40 + (aTopCut - aHigh40) * ampdb(-25)
 
-  k1, k2, k3, k4, k5, k6, k7, k8 ModulationControl ap2, as
+  kMC1, kMC2, kMC3, kMC4, kMC5, kMC6, kMC7, kMC8 ModulationControl aPrevSum, askewed
 
-  ah1 HighStage as, k1, k2, k3, -30, 0      ; high level stage ; thresholds p. 106
-  al1 LowStage as, k4, k5, k6, k7, k8, -30
-  a1 = as + ah1 + al1
-  ah2 HighStage a1, k1, k2, k3, -48, 0      ; mid level stage
-  al2 LowStage a1, k4, k5, k6, k7, k8, -48
-  ap2 = a1 + ah2 + al2
-  ah3 HighStage ap2, k1, k2, k3, -62, 1     ; low level stage, high frequencies only
+  ; three stage levels, high level first (thresholds p. 106). A high and a low stage work side by side.
+  aHigh1 HighStage askewed, kMC1, kMC2, kMC3, -30, 0      ; high level stage
+  aLow1 LowStage askewed, kMC4, kMC5, kMC6, kMC7, kMC8, -30
+  aSum1 = askewed + aHigh1 + aLow1
+  aHigh2 HighStage aSum1, kMC1, kMC2, kMC3, -48, 0        ; mid level stage
+  aLow2 LowStage aSum1, kMC4, kMC5, kMC6, kMC7, kMC8, -48
+  aPrevSum = aSum1 + aHigh2 + aLow2
+  aHigh3 HighStage aPrevSum, kMC1, kMC2, kMC3, -62, 1     ; low level stage, high frequencies only
 
   ; stage signal combiner and antisaturation (Fig. 1, p. 101; section 2.7, p. 106)
-  amain = a1 + ah2
-  at zdf_1pole amain, 7000
-  amain = at + (amain - at) * ampdb(-6)
-  at zdf_1pole amain, 60
-  amain = amain - at * (1 - ampdb(-6))
-  xout amain + al2 + ah3
+  acombined = aSum1 + aHigh2
+  aLow7k zdf_1pole acombined, 7000
+  acombined = aLow7k + (acombined - aLow7k) * ampdb(-6)
+  aLow60 zdf_1pole acombined, 60
+  acombined = acombined - aLow60 * (1 - ampdb(-6))
+  xout acombined + aLow2 + aHigh3
 endop
 
 instr 1                                     ; p4 = stereo file at the file rate
