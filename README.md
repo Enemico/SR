@@ -35,6 +35,7 @@ cd SR
 ./sr-record.sh song.wav            # writes song-rec.wav
 ./sr-record.sh a.wav b.mp3 c.flac  # several files, one after the other
 ./sr-record.sh --limit song.wav           # with the limiter, writes song-rec-limit.wav
+./sr-record.sh --giM 0.4 song.wav         # stronger modulation control, writes song-rec-giM0.4.wav
 ```
 
 The input is never changed, and an existing output file is not overwritten. The
@@ -44,6 +45,7 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 |---|---|
 | `--limit` | a limiter in Csound (`compress2`) turns down the peaks above about -1 dB. Not part of SR |
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
+| `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
 **Without `--limit` the output can go over full scale** (peaks up to +3.4 dB on the song tested). The
 32-bit float WAV keeps those peaks, so the file itself is not clipped. It can clip
