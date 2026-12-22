@@ -192,7 +192,14 @@ copyright. A link to the document is enough.
 - **The B-type patent, US Re. 28,426,** shows a sliding band circuit with values. The
   sliding band formula in the code has the same response as that kind of circuit
   (checked numerically). SR's own values are not there.
+- **The 1971 patent, US 3,631,365** (R. Dolby, "Signal compressors and expanders"), shows
+  the same idea of a fixed band and a variable filter moved by a FET, with component
+  values (a fixed filter at 1,700 Hz, a variable one from 800 to 3,500 Hz). It is not SR,
+  and the code does not copy it.
 - **The onsemi note** gives the general law of a FET used as a variable resistor.
+- **The Csound manual** was used to check every opcode in `sr-record.csd`: its name, its
+  arguments and what it does. The code is tested with Csound 6.18; the manual we read is
+  the Csound 7 source.
 - **Dolby's module and unit manuals** (from
   https://www.richardhess.com/manuals/Dolby/) show the SR module only as a closed box.
 - We found no published SR module schematic with values. Two forum threads that may
@@ -205,7 +212,10 @@ copyright. A link to the document is enough.
   copyright, so get it from the AES library: https://aes2.org/publications/elibrary-page/?id=5222
 - US patents 4,736,433, 4,490,691, 4,498,055 and 4,922,535, and US Re. 28,426
   (Dolby B-type), for the control circuits.
+- US patent 3,631,365, R. Dolby, "Signal compressors and expanders", filed 20 October
+  1969, granted 28 December 1971, for the variable filter with a FET.
 - onsemi application note AN-6603, for how a FET behaves as a variable resistor.
+- The Csound manual, https://github.com/csound/manual (source of the Csound 7 manual).
 
 The paper and patents are not copied into this repository.
 
