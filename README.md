@@ -47,26 +47,19 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
 | `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
-**Without `--limit` the output can go over full scale.** On the song tested (own peak -1.5
-dB) the output peaks at +0.2 dB. On seven 30 s excerpts of a CD album (lossless, peaks
-between 0.66 and 0.99 before), the output peak is higher than the input peak in every one,
-by 1.1 to 9.8 dB. Three tracks go over full scale by a lot: 171 samples up to +9.8 dB, 97
-samples up to +5.4 dB, and 18 samples up to +0.8 dB; one more has a single sample at
-+0.1 dB. On lossy music with its peak lowered to -1 dB, five of seven stayed at or below
-that peak and the other two had a few samples at +1 dB and +7.5 dB. A sudden full scale
-click, like a 909 kick, reaches +12 dB for a few milliseconds. The 32-bit float WAV keeps those peaks, so the file itself is not clipped.
-It can clip when it is played, because a sound card cannot go above full scale, and it
-will clip if it is converted to MP3 or 16-bit as it is. Lowering it by 4 dB is enough for
-some music, but not for loud CD tracks (up to 10 dB) or single spikes:
+**Without `--limit` the output can go over full scale**, in short spikes at sudden loud
+starts and more on loud music. The 32-bit float WAV keeps those peaks, so the file itself
+is not clipped. It can clip when it is played, because a sound card cannot go above full
+scale, and it will clip if it is converted to MP3 or 16-bit as it is. Lowering the file by
+4 dB helps for some music, but not for every loud track or single spike:
 
 ```
 ffplay -nodisp -autoexit -af volume=-4dB song-rec.wav     # to listen
 ffmpeg -i song-rec.wav -af volume=-4dB song-rec.mp3       # to make a copy
 ```
 
-With `--limit` only the loudest moments are changed, and the highest sample stayed below
-0.97 (-0.3 dB) in every test (0.92 on the CD album), so it does not clip. Use it for a file that goes to 16-bit
-or MP3.
+With `--limit` only the loudest moments are changed, and nothing goes over full scale.
+Use it for a file that goes to 16-bit or MP3.
 
 It takes about 7.5 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
@@ -98,248 +91,61 @@ By default it processes one sample at a time (`ksmps = 1`), because each control
 voltage is used on the next sample. The filters are Csound opcodes: `zdf_1pole`, `butterlp`,
 `butterhp`, `tone` and `filter2`. The two peak holds are one line of arithmetic each.
 
-## How close it is
+To check the code against the paper's graphs, and to see what it does to a file:
 
 ```
-python3 sr-record-check.py
+python3 sr-record-check.py                          # test tones against values read from Figs. 12-16
+python3 spectrum-compare.py original.wav processed.wav   # how the average spectrum changed
 ```
 
-It plays test tones and compares the boost with 52 values read by eye from Figs. 12-16
-(pp. 114-116) of the paper (accurate to about 1 to 2 dB). The average difference is 3.7 dB
-and the worst point is 12 dB (a quiet 200 Hz tone next to a loud 800 Hz tone: the paper
-boosts it by 6 dB, the code turns it down by 6 dB).
+## What we found out along the way
 
-```
-python3 spectrum-compare.py original.wav processed.wav
-```
+**The paper gives the shape, not the parts.** It has the block diagrams, the filter
+frequencies, most time constants and the three stage levels. It does not give the
+transistor type, the resistor values or how strong each control signal is. Those are
+guesses, listed at the end.
 
-Prints how the average spectrum of a processed file differs from the original.
+**It sounds right, but it does not follow the paper's graphs closely.** In the paper a loud
+sound gets almost no boost. In the code it still gets some, and the change from quiet to
+loud is less steep than the graphs show. We tried each guessed number lower and higher,
+one at a time. None of them made the change steeper: whatever took boost away from loud
+sounds also took it away from quiet ones. So the cause is probably in how the control
+circuits are built, not in one number.
 
-## Behaviour compared with the paper's text
+**One stage alone is not enough.** A separate test with one stage, built from the numbers
+in a Dolby patent, gave the patent's curve. But three stages without the modulation
+control signals each decide alone, and their boosts add up. The modulation control is what
+keeps quiet sounds boosted next to a loud one. Switching it off removes most of that.
 
-Measured with single tones on 2026-12-22. Levels are in dB relative to the reference
-level, which is -20 dBFS inside Csound. `sr-record.sh` lowers the input by 8 dB, so for
-your file the reference level is at -12 dBFS.
+**The overshoot suppressors acted all the time.** The paper says they rarely act. On noise
+they did, and they made sound that was not in the input. Raising their thresholds above
+the paper's "about 10 dB" stopped it. The low frequency stages keep the paper's value,
+because a higher one let a sudden bass tone through too loud.
 
-**The code does not fully follow the paper: the curve is too flat, and loud sounds
-still get added level.**
+**Two filters needed a fix.** Csound's ready-made 12 kHz low-pass cuts too much of the top
+end at 44.1 kHz, so the code computes that filter itself. The 400 Hz output filter of the
+high stages boosted the lowest frequencies without limit, so a tiny offset grew and took
+seconds to fade. Its boost is now limited.
 
-| The paper (pages 115-116) | What the code does | Match? |
-|---|---|---|
-| Very quiet sounds get the full boost | many quiet tones at once get 1.5 to 5.5 dB less than the paper from 500 Hz up | partly |
-| Full boost stays up to -48 dB (low frequencies) or -62 dB (high) | the boost starts to drop a little early (up to 4 dB at those levels) | partly |
-| From there to -5 dB, about 2 dB louder in gives 1 dB louder out | 1.5 dB in gives about 1 dB out | **no** |
-| Above -5 dB the boost no longer changes | it is still changing at +10 dB | **no** |
-| Quiet sounds at other pitches stay boosted next to a loud one | they mostly stay boosted more than the loud one | mostly |
-| A very loud 5 kHz tone is turned down 2 dB | turned **up** 0.5 dB | no |
-| A very loud 10 kHz tone is turned down 6 dB | turned down 2.3 dB | no |
-| A very loud 15 kHz tone is turned down 10 dB | turned down 7.9 dB | nearly |
-| A very loud 25 Hz tone is turned down 10 dB | turned down 8.7 dB | nearly |
+**Where the stage levels are counted may matter.** The patent counts them from the input
+of the whole series of stages. The code applies them to each stage's own input. This may
+be why the boost starts to fall too early. The SR paper does not say.
 
-The curve, as dB added to a single tone:
+**One problem is still open.** With a strong modulation control and a loud tone, the low
+stages make some low frequency sound that is not in the input. It comes from a control
+that swings six to ten times a second on a steady tone, and we do not know why. The default
+strength (0.2) keeps it small, and a higher strength makes it larger as well as keeping
+more boost. We do not know whether it can be heard.
 
-| Level in | 100 Hz | 1 kHz | 10 kHz |
-|---|---|---|---|
-| -70 | 16 | 23 | 20 |
-| -60 | 16 | 23 | 19 |
-| -50 | 14 | 20 | 14 |
-| -40 | 12 | 17 | 11 |
-| -30 | 9 | 16 | 7 |
-| -20 | 6 | 10 | 5 |
-| -10 | 3 | 8 | 1 |
-| -5 | 2 | 7 | 0 |
-| 0 | 1 | 4 | -2 |
-| +10 | 0 | 1 | -3 |
+**The first instant of a sudden loud sound is boosted too much.** A circuit cannot turn the
+boost down before the loud sound has arrived. A real SR card would have the same limit,
+and we do not know how large its overshoot is. In the code this shows as short spikes over
+full scale (see `--limit` above).
 
-### Can the guessed numbers fix it?
-
-The tables below were measured on 2026-12-22 with the code as it is now. Each guessed
-number was tried lower and higher, one at a time. All values are in dB, averaged over
-100 Hz, 1, 3 and 10 kHz.
-
-- **loud:** level added at -5 and 0 dB. Lower is better.
-- **quiet:** level added at -60 dB. Higher is better.
-- **rise:** how much the output rises when the input goes from -40 to -10 dB. The paper
-  says "about 2:1", which would be 15. Its own full boost and level limits give about
-  1.7:1 as the average over the whole range, so 17 to 18 is a fairer target.
-- **near:** boost of quiet tones while a loud tone plays at another pitch. Higher is better.
-
-| Setting | loud | quiet | rise | near |
-|---|---|---|---|---|
-| as it is | 2.5 | 20.1 | 20.5 | 12.9 |
-| `giG` 100 / 1000 (now 300) | 3.6 / 2.1 | 20.7 / 19.2 | 20.5 / 20.6 | 14.3 / 13.8 |
-| `giV` 3 / 30 (now 10) | 2.1 / 3.6 | 19.2 / 20.7 | 20.6 / 20.5 | 13.6 / 14.3 |
-| `giM` 0.07 / 0.6 (now 0.2) | 1.4 / 3.7 | 18.8 / 21.2 | 20.5 / 19.5 | 10.8 / 16.6 |
-| `giStage` 7 / 9 dB (now 8.3) | 1.8 / 3.2 | 17.4 / 21.1 | 21.5 / 20.0 | 9.7 / 14.6 |
-| `giOver` 10 / 22 dB (now 16) | 2.5 / 2.5 | 19.8 / 20.2 | 20.5 / 20.5 | 12.5 / 13.1 |
-| `giSecond` 20 / 32 dB (now 26) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.5 | 13.2 / 13.0 |
-| `giCharge` 0.3 / 3 ms (now 1) | 2.5 / 2.5 | 20.1 / 20.1 | 20.4 / 20.5 | 12.9 / 13.7 |
-| sliding threshold, high: -30 / -10 dB (now -20) | 1.6 / 3.6 | 18.8 / 21.1 | 20.9 / 20.6 | 11.2 / 14.5 |
-| sliding threshold, low: -20 / 0 dB (now -10) | 2.5 / 2.9 | 20.1 / 20.1 | 20.6 / 20.5 | 12.6 / 14.4 |
-
-Every setting that lowers the added level on loud sounds also lowers the boost on quiet
-sounds or next to loud ones. **None changes the steepness of the curve**: the rise
-stays between 19.5 and 21.5 dB. So tuning these numbers is not enough. The likely cause
-is how the control circuits are built in the code; it has not been found yet.
-
-The same settings were run on a whole song (no limiter). The table gives the level added,
-in dB, in the quietest quarter and in the loudest quarter of the song, for bass (below
-200 Hz), middle (200 Hz to 3 kHz) and treble (above 3 kHz).
-
-| Setting | bass quiet | bass loud | middle quiet | middle loud | treble quiet | treble loud |
-|---|---|---|---|---|---|---|
-| as it is | 2.6 | -1.7 | 5.6 | 1.6 | 8.6 | 2.3 |
-| `giG` 1000 | 2.6 | -2.4 | 5.3 | 1.3 | 8.3 | 1.8 |
-| `giV` 30 | 3.2 | 0.0 | 6.1 | 2.1 | 9.0 | 3.3 |
-| `giM` 0.03 | 1.2 | -2.2 | 4.4 | 1.5 | 6.9 | 1.6 |
-| `giStage` 7 dB | 1.6 | -2.3 | 4.4 | 1.2 | 6.9 | 1.4 |
-| sliding threshold, low, -20 dB | 2.5 | -2.2 | 5.6 | 1.6 | 8.6 | 2.3 |
-
-These were measured on one 201 s track. The song agrees with the tones: the loudest
-parts get 1.3 to 2.3 dB added in the middle and treble (bass is turned down 1.7 dB), and
-the settings that reduce it also reduce the boost on quiet parts. The low sliding threshold at -20 dB is the exception: 0.5
-dB less on loud bass, the same on quiet bass. On tones it costs 0.3 dB of boost next to
-loud sounds on average, and up to 2.7 dB for single tones, so it was not used.
-
-### Stronger limiting in each stage
-
-A second round tried `giV` much lower than 100, which makes each stage limit more
-strongly, together with a higher `giM`. **The code now uses `giV` 10 and `giM` 0.2.**
-
-| Setting | loud | quiet | rise | near |
-|---|---|---|---|---|
-| `giV` 100, `giM` 0.1 | 4.3 | 21.1 | 20.9 | 13.6 |
-| `giV` 10, `giM` 0.1 | 1.7 | 19.0 | 20.7 | 11.5 |
-| `giV` 10, `giM` 0.2 (as it is) | 2.5 | 20.1 | 20.5 | 12.9 |
-
-`giV` 10 with `giM` 0.2 adds much less on loud tones (2.5 against 4.3) and nearly keeps
-the average boost next to loud tones (12.9 against 13.6). Its costs: a very quiet 10 kHz
-tone gets 2 dB less boost, and a quiet 10 kHz tone next to a loud 3 kHz tone gets 5 dB
-instead of 7. At 1 kHz and -5 dB the difference is small (7 dB added against 8). The rise
-hardly moves. Switching modulation control off (`giM` 0) removes most of the boost next to
-loud tones (4.8 instead of 12.9), so that part is needed.
-
-### Further tests, old values against new
-
-On the whole song (same method as above) the new values are better on loud parts:
-
-| Values | bass quiet | bass loud | middle quiet | middle loud | treble quiet | treble loud |
-|---|---|---|---|---|---|---|
-| old (`giV` 100, `giM` 0.1) | 3.8 | 1.8 | 6.4 | 2.9 | 9.0 | 4.1 |
-| new (`giV` 10, `giM` 0.2) | 2.6 | -1.7 | 5.6 | 1.6 | 8.6 | 2.3 |
-
-A tone that jumps from very quiet to loud goes above its settled level for a moment
-(first 30 ms):
-
-| Tone | 50 Hz | 100 Hz | 1 kHz | 5 kHz | 10 kHz |
-|---|---|---|---|---|---|
-| old values | +2.8 dB | +0.6 dB | +3.8 dB | +10.5 dB | +15.8 dB |
-| new values | +0.3 dB | -0.3 dB | +2.7 dB | +12.3 dB | +15.7 dB |
-
-**Sudden loud treble overshoots by up to 16 dB**, with the old and the new values. The
-overshoot suppressors do not hold it back enough.
-
-Silence stays silent. Full-scale noise and a full-scale square wave give no invalid
-samples; their output reaches +17.5 and +20.2 dBFS with both sets of values.
-
-### The 12 kHz filter of the spectral skewing
-
-Csound's `butterlp` cuts 11 dB more at 18 kHz than the analog filter would, at 44.1 kHz.
-The code now computes the filter itself (M. Vicanek, "Matched second order digital
-filters", 2016), within 0.6 dB of the analog one. A very quiet 18 kHz tone is now boosted
-11 dB instead of turned down 2 dB (the paper has 17 dB). The cost: the sudden-tone
-overshoot grew from 5.5 to 10 dB at 5 kHz and from 9 to 14.5 dB at 10 kHz. It lasts
-under 0.1 ms. The tables above were measured with the new filter.
-
-### The curve of one stage
-
-A stage adds `G * v` to its input, where `v = input / (1 + g)` and `g` is set by a detector
-that reads `v`. For `v` to follow the input and then level off at a threshold `t`, as the
-paper describes (p. 103), `v = input / sqrt(1 + (input / t)^2)`, which fixes the law:
-
-`g = 1 / sqrt(1 - (v / t)^2) - 1`
-
-So `g` must rise ever faster as `v` nears `t`. The code uses a straight line instead.
-
-Calculated on levels only (three high-frequency stages in series, no filters, no
-modulation control), in dB added, next to the code as measured at 1 kHz:
-
-| Level in | -70 | -60 | -50 | -40 | -30 | -20 | -10 | -5 | 0 |
-|---|---|---|---|---|---|---|---|---|---|
-| stage that levels off | 20 | 17 | 14 | 10 | 8 | 4 | 2 | 1 | 0 |
-| straight line, `giV` 10 | 21 | 18 | 14 | 11 | 10 | 5 | 2 | 1 | 1 |
-| the code, measured | 23 | 23 | 20 | 17 | 16 | 10 | 8 | 7 | 4 |
-
-The straight line alone would already reach nearly nothing added at -5 dB. The extra
-6 dB in the code comes from the parts left out of this calculation. Modulation control is
-one: with `giM` 0 and `giV` 3 the code adds 2 dB at -5 dB. But modulation control is also
-what keeps quiet sounds boosted next to loud ones.
-
-### With noise as test signal
-
-Single tones cannot show how the boost differs by pitch on real sound, so noise was used.
-dB added per octave. Levels are total level relative to the reference level.
-
-| Pink noise at | 63 | 250 | 1k | 4k | 16k Hz |
-|---|---|---|---|---|---|
-| -70 | 15 | 18 | 23 | 24 | 18 |
-| -50 | 11 | 12 | 16 | 17 | 10 |
-| -30 | 5 | 6 | 9 | 10 | 3 |
-| -10 | 1 | 1 | 3 | 3 | -3 |
-| 0 | -1 | 1 | 2 | 1 | -7 |
-
-This follows the paper's idea well: full boost when quiet, about nothing added when loud.
-
-With one loud octave on top of quiet pink noise (-60), the boost is lowest around the
-loud octave, as it should be. But **the overshoot suppressors act all the time on noise**,
-where the paper says they rarely operate (p. 106). With a loud octave at 1 kHz they add
-distortion that lifts the other octaves by up to 31 dB, more than the full boost (with
-`giCharge` 1000, which turns them off: up to 17 dB).
-
-**Changed:** `giOver` (high frequency stages) is now 16 dB instead of 10, and `giSecond`
-26 dB instead of 20. This departs from the paper's "about 10 dB". The low frequency
-stages keep 10 (`giOverLF`), because at 16 a sudden 50 Hz tone went 6 dB too high for
-21 ms. With the 1 kHz loud octave the other octaves now rise at most 24 dB instead of 31.
-With a loud octave at 4 kHz the 16 kHz octave rises 12 dB with the loud octave at -10 and
-13 dB at -30, which is the normal boost of quiet noise there.
-
-### The 400 Hz output filter of the high frequency stages
-
-It undoes the 400 Hz high-pass at the stage input, so it boosts low frequencies, and it
-did so almost without limit near 0 Hz. Every change of gain left a small offset there,
-which was blown up and took about 2 seconds to fade. A steady loud tone did not come out
-clean. The boost is now limited (filter pole 0.999 instead of 0.99999).
-
-| Everything that is not the tone, below the tone | 100 Hz | 1 kHz | 5 kHz |
-|---|---|---|---|
-| before, after 0.5 s | 24 dB | 18 dB | 8 dB |
-| after the change, after 0.5 s | 41 dB | 37 dB | 26 dB (58 dB after 1 s) |
-
-With a loud octave of noise the other octaves now rise at most 20 dB (before: 31). The
-cost: a sudden loud 5 kHz tone goes 12 dB above its settled level for 15 ms, and the
-difference from the paper's graphs grew from 3.3 to 3.7 dB on average. This replaces the
-noise and overshoot figures above.
-
-### What US 4,490,691 says about stages in series
-
-This Dolby patent (C-type) gives numbers that the SR paper does not. Each stage has 8 dB
-of gain and at most 2:1 compression. It starts at its threshold `T` and is finished at
-`F = T + 8 * 2 / (2 - 1) = T + 16 dB`; below `T` and above `F` it does nothing that changes
-with level. Its example: stages at -62, -46 and -30 dB, finished at -46, -30 and -14 dB.
-
-The thresholds are counted from the input of the **whole series**. At its own input a
-later stage's threshold is higher by the gain of the stages before it. The code applies
--30, -48 and -62 dB to each stage's own signals, which may be why its boost starts to drop
-too early (an inference; the SR paper does not say where its thresholds are counted).
-
-Tried on a copy, with the mid and low stages at -40 and -46: the full boost then stays up
-to about -50 dB, but loud levels get more added, because the code's stages do not finish
-16 dB above their thresholds. Both would have to change together.
-
-### Working notes
-
-What was tried later, how it was measured and an open fault (the code makes some low
-frequency sound that is not in the input) are in [NOTES.md](NOTES.md).
+**Listening.** A processed file has more detail and treble, as SR should give. A higher
+`--giM` sounds more intense and can be too much. The playback half, which would take the
+extra boost away again, is not built, so the result is bright on purpose. All measurements
+and the open fault are in [NOTES.md](NOTES.md).
 
 ## What is guessed or missing
 
