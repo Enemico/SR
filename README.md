@@ -47,17 +47,26 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
 | `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
-**Without `--limit` the output can go over full scale** (+0.2 dB above full scale on the song tested, whose own peak is -1.5 dB). The
-32-bit float WAV keeps those peaks, so the file itself is not clipped. It can clip
-when it is played, because a sound card cannot go above full scale, and it will clip
-if it is converted to MP3 or 16-bit as it is. Lowering it by 4 dB avoids this:
+**Without `--limit` the output can go over full scale.** On the song tested (own peak -1.5
+dB) the output peaks at +0.2 dB. On seven 30 s excerpts of a CD album (lossless, peaks
+between 0.66 and 0.99 before), the output peak is higher than the input peak in every one,
+by 1.1 to 9.8 dB. Three tracks go over full scale by a lot: 171 samples up to +9.8 dB, 97
+samples up to +5.4 dB, and 18 samples up to +0.8 dB; one more has a single sample at
++0.1 dB. On lossy music with its peak lowered to -1 dB, five of seven stayed at or below
+that peak and the other two had a few samples at +1 dB and +7.5 dB. A sudden full scale
+click, like a 909 kick, reaches +12 dB for a few milliseconds. The 32-bit float WAV keeps those peaks, so the file itself is not clipped.
+It can clip when it is played, because a sound card cannot go above full scale, and it
+will clip if it is converted to MP3 or 16-bit as it is. Lowering it by 4 dB is enough for
+some music, but not for loud CD tracks (up to 10 dB) or single spikes:
 
 ```
 ffplay -nodisp -autoexit -af volume=-4dB song-rec.wav     # to listen
 ffmpeg -i song-rec.wav -af volume=-4dB song-rec.mp3       # to make a copy
 ```
 
-With `--limit` only the loudest moments are changed, so it does not clip.
+With `--limit` only the loudest moments are changed, and the highest sample stayed below
+0.97 (-0.3 dB) in every test (0.92 on the CD album), so it does not clip. Use it for a file that goes to 16-bit
+or MP3.
 
 It takes about 7.5 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
