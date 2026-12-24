@@ -24,8 +24,10 @@ for song in "$@"; do
   cp "$work/in.wav" "$work/old/in.wav"; cp "$work/in.wav" "$work/new.wav"
   sh "$work/old/sr-record.sh" --fast "$work/old/in.wav" > /dev/null
   sh "$repo/sr-record.sh" --fast "$work/new.wav" > /dev/null
-  printf '%s | in %s | before %s (%s) | now %s (%s)\n' "$n" "$(peak "$work/in.wav")" \
+  sh "$repo/sr-record.sh" --fast --no-limit "$work/new.wav" > /dev/null
+  printf '%s | in %s | before %s (%s) | six limiters only %s (%s) | now %s (%s)\n' "$n" "$(peak "$work/in.wav")" \
     "$(peak "$work/old/in-rec-fast.wav")" "$(sh "$here/sr-count-over.sh" "$work/old/in-rec-fast.wav" | sed 's/.*above 1.0: \([0-9]*\),.*/\1 over/')" \
+    "$(peak "$work/new-rec-fast-nolimit.wav")" "$(sh "$here/sr-count-over.sh" "$work/new-rec-fast-nolimit.wav" | sed 's/.*above 1.0: \([0-9]*\),.*/\1 over/')" \
     "$(peak "$work/new-rec-fast.wav")" "$(sh "$here/sr-count-over.sh" "$work/new-rec-fast.wav" | sed 's/.*above 1.0: \([0-9]*\),.*/\1 over/')"
-  rm -f "$work/old/in-rec-fast.wav" "$work/new-rec-fast.wav"
+  rm -f "$work/old/in-rec-fast.wav" "$work/new-rec-fast.wav" "$work/new-rec-fast-nolimit.wav"
 done
