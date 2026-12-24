@@ -1,0 +1,56 @@
+# The 52 values read from Figs. 12-16 of the SR paper (pp. 114-116), as used by sr-record-check.py.
+# loud Hz | loud level (dB against Dolby level) | probe Hz | paper dB added | name
+# fig13: a second 200 Hz tone at -70 dB plays besides each probe; it is as quiet as the probe, and the numbers are the same as without it.
+# When probe Hz equals loud Hz, the loud tone itself is measured.
+200 -70 25 7 fig13-very-quiet
+200 -70 50 14.5 fig13-very-quiet
+200 -70 100 16 fig13-very-quiet
+200 -70 200 17 fig13-very-quiet
+200 -70 500 20 fig13-very-quiet
+200 -70 800 21.5 fig13-very-quiet
+200 -70 2000 23.5 fig13-very-quiet
+200 -70 5000 24 fig13-very-quiet
+200 -70 10000 23 fig13-very-quiet
+200 -70 18000 17 fig13-very-quiet
+600 -60 600 21 fig12-600Hz
+600 -50 600 20 fig12-600Hz
+600 -40 600 16.5 fig12-600Hz
+600 -30 600 12 fig12-600Hz
+600 -20 600 7.5 fig12-600Hz
+600 -10 600 3.5 fig12-600Hz
+600 0 600 1 fig12-600Hz
+600 10 600 0 fig12-600Hz
+5000 10 5000 -2 loud-tone
+10000 10 10000 -6 loud-tone
+15000 10 15000 -10 loud-tone
+25 10 25 -10 loud-tone
+200 -20 60 8.5 fig14-200Hz-at-minus-20
+200 -20 100 6.5 fig14-200Hz-at-minus-20
+200 -20 500 11.5 fig14-200Hz-at-minus-20
+200 -20 2000 21 fig14-200Hz-at-minus-20
+200 0 60 2 fig14-200Hz-at-0
+200 0 500 5 fig14-200Hz-at-0
+200 0 1000 12 fig14-200Hz-at-0
+200 0 2000 18 fig14-200Hz-at-0
+800 -40 200 15 fig15-800Hz-at-minus-40
+800 -40 400 15 fig15-800Hz-at-minus-40
+800 -40 2000 19 fig15-800Hz-at-minus-40
+800 -40 5000 22 fig15-800Hz-at-minus-40
+800 -20 100 13.5 fig15-800Hz-at-minus-20
+800 -20 200 11.5 fig15-800Hz-at-minus-20
+800 -20 400 8 fig15-800Hz-at-minus-20
+800 -20 2000 13 fig15-800Hz-at-minus-20
+800 -20 5000 20 fig15-800Hz-at-minus-20
+800 -20 10000 21 fig15-800Hz-at-minus-20
+800 0 100 10 fig15-800Hz-at-0
+800 0 200 6 fig15-800Hz-at-0
+800 0 400 1.5 fig15-800Hz-at-0
+800 0 2000 5 fig15-800Hz-at-0
+800 0 5000 16.5 fig15-800Hz-at-0
+800 0 10000 18 fig15-800Hz-at-0
+3000 -20 200 14.5 fig16-3kHz-at-minus-20
+3000 -20 1200 10.5 fig16-3kHz-at-minus-20
+3000 -20 10000 10 fig16-3kHz-at-minus-20
+3000 0 200 13.5 fig16-3kHz-at-0
+3000 0 1000 6 fig16-3kHz-at-0
+3000 0 10000 3 fig16-3kHz-at-0

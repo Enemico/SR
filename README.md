@@ -43,7 +43,7 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 
 | Option | What it does |
 |---|---|
-| `--limit` | a limiter in Csound (`compress2`) turns down the peaks above about -1 dB. Not part of SR |
+| `--limit` | a limiter in Csound (`compress2`) on the output turns down the peaks above 0 dBFS (8:1, same attack and release as the six limiters before the sum). Not part of SR |
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
 | `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
@@ -91,6 +91,31 @@ those of the journal.
 | `HighStage` | Fig. 9, p. 109 | pp. 108, 110-111 |
 | `LowStage` | Figs. 10 and 11, pp. 111 and 113 | pp. 111-112, 114 |
 | `sr-record-check.py` | Figs. 12-16, pp. 114-116 | pp. 115-116 |
+
+The output is the sum of six signals (Fig. 1, p. 101): the main signal and the outputs of the
+five stages. This is what each of them gets before and during the sum, as in `sr-record.csd`:
+
+| # | Signal | Gain applied | Limiter | Filters applied | Delay |
+|---|---|---|---|---|---|
+| 1 | Main signal | none, it goes in at its own level | yes (`StageLimit`) | Skewing: 12 kHz low-pass, so above 12 kHz it is -35 dB; 40 Hz high-pass, so below 40 Hz it is -25 dB. Then the combiner antisaturation: -6 dB above 7 kHz and -6 dB below 60 Hz. | limiter 1 ms, plain delay 1 ms before the 2nd stage adder, plain delay 1 ms before the final sum: 3 ms |
+| 2 | High 1 (-30) | x1.60 (`giStage`) | yes | Input: 800 Hz and 400 Hz high-pass. Then the fixed and sliding band network. Output: 400 Hz filter. Then the same antisaturation as the main signal. | same as the main signal: 3 ms |
+| 3 | Low 1 (-30) | x1.60 | yes | Fixed and sliding band network, with a simulated inductor. Output: 800 Hz low-pass. Then the same antisaturation. | same as the main signal: 3 ms |
+| 4 | High 2 (-48) | x1.60 | yes | Same filters as high 1. Then the same antisaturation. | its input is 1 ms late; limiter 1 ms, plain delay 1 ms before the final sum: 3 ms |
+| 5 | Low 2 (-48) | x1.60 | yes | Same filters as low 1. No antisaturation: it is added after the combiner filters. | its input is 1 ms late; limiter 1 ms, plain delay 1 ms before the final sum: 3 ms |
+| 6 | High 3 (-62) | x1.60 | yes | Same filters as high 1. No antisaturation. | its input (the 2nd stage adder) is 2 ms late; limiter 1 ms: 3 ms |
+
+The limiter is `compress2` with the same settings on all six: threshold -3 dBFS, ratio 100:1, attack 20 microseconds,
+release 150 ms, lookahead 1 ms (`giStageCeiling`, `giLimRatio`, `giLimAttack`, `giLimRelease`, `giLook`). The
+lookahead delays the signal it works on by 1 ms. That is where the delay comes from, so every signal arrives at the sum
+3 ms late, and the input of stage 2 (1 ms late) and of stage 3 (2 ms late) are late by the same amount. The
+modulation control gets the main signal delayed by 2 ms, so it lines up with the 2nd stage adder. The limiters are
+not in the paper. `sr-record.sh` cuts the 3 ms off the start of its output.
+
+`giStage` is `ampdb(8.3) - 1`. The stage output is added to a signal that already contains
+its band, so adding 1.60 times the band gives the boost of 8.3 dB in that band (the paper says
+"somewhat over 8 dB"; the exact number is a guess). Stages 4 and 6 use the same circuits as stage 2; only the
+threshold differs (-48 and -62 dB), and stage 6 has the low-level switch set. The corner of the
+sliding band moves with the control signals.
 
 By default it processes one sample at a time (`ksmps = 1`), because each control
 voltage is used on the next sample. The filters are Csound opcodes: `zdf_1pole`, `butterlp`,
@@ -170,6 +195,7 @@ and the open fault are in [NOTES.md](NOTES.md).
 | Exact boost of one stage (the paper says "somewhat over 8 dB") | 8.3 dB | `giStage` |
 | Low-frequency overshoot suppressor: gain and pulse size | 10 and 1 | in `LowStage` |
 | Low-frequency secondary suppressor: amplification and limit (the paper says it has both; the code has neither) | left out | |
+| How sharply each stage limits its side path (the paper: "highly limited" above a low threshold, then allowed to rise to a fraction of the main path; section 2.4 says SR cannot use the simple audio diode limiters of the older systems and works on the control signals instead) | the gain reduction by the control, with a straight-line FET law; no limiter on the audio, as in the paper. The first samples of a sudden loud sound still pass at full boost | `Conductance` |
 | Overall level correction in the combiner (the paper says "about 1 dB", not which way) | left out | |
 | Diodes that speed up the recovery of the controls (no values) | left out | |
 | Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB | in `Record` |
@@ -195,6 +221,25 @@ copyright. A link to the document is enough.
 - **The patents** repeat the paper's numbers and describe the control circuits. US
   4,922,535 has their schematics, but without component values, and some of its times
   differ from the paper (8 ms against 15 ms, for example). The code follows the paper.
+- **What US 4,922,535 says about sudden loud sounds** (read: the background, the summary
+  and the sentences with numbers on overshoot suppression, not the whole text;
+  https://patents.google.com/patent/US4922535A/en):
+  - The older A-type system clips the side paths as a back-up. With modulation control the
+    side path has no predictable maximum, so a clipping level that stays fixed "would not
+    be operable". This is why SR has no limiter on the audio, as the paper says in
+    section 2.4.
+  - Instead a raw rectified signal from the output of the stage's variable gain element
+    charges the last smoothing capacitor directly. This path has "substantially a zero
+    attack and decay time constant". In the patent's example (a jump from -30 to -10 dB)
+    the overshoot lasts about 10 microseconds, "essentially ultrasonic". In our code a
+    sudden loud sound overshoots for 2.5 ms (a kick) to 15 ms (5 kHz), so our suppressors
+    are slower than that.
+  - The overshoot suppressors start about 10 dB above the steady thresholds, phased in
+    gradually. Our code uses 16 dB and 26 dB (`giOver`, `giSecond`), raised from 10 and 20
+    because they acted too often on noise.
+  - For the low frequency stages, a transient detector (3 kHz high-pass, rectifier, two
+    differentiators of about 15 microseconds, 30 ms peak hold) opposes the low frequency
+    suppressor.
 - **The B-type patent, US Re. 28,426,** shows a sliding band circuit with values. The
   sliding band formula in the code has the same response as that kind of circuit
   (checked numerically). SR's own values are not there.
@@ -202,6 +247,37 @@ copyright. A link to the document is enough.
   the same idea of a fixed band and a variable filter moved by a FET, with component
   values (a fixed filter at 1,700 Hz, a variable one from 800 to 3,500 Hz). It is not SR,
   and the code does not copy it.
+- **The patents printed on the shield of a real SR card** (Cat. No. 431, photo on
+  Wikimedia Commons) are a list of where to look: US 3,846,719, 4,490,691, 4,498,055 and
+  4,498,060, and UK 2,079,112, 2,079,113 and 2,079,114. We read the four we had not read:
+  - **US 3,846,719** (1974) is the first compressor and expander of this family, mostly
+    for video, with an audio version. Each noise reduction path ends in a limiter, and
+    the control is smoothed with diodes that give a fast attack and an unchanged decay.
+    A second, fast clipping limiter catches a sudden loud sound before the slow control
+    has reacted; there it acts on the audio, not on the control as in our code. Its
+    sliding band starts near 2 kHz, with a control time of about 100 ms for the high
+    band and a few tenths of a second for the low band. These are 1974 values and may
+    differ from SR.
+  - **US 4,498,060 and GB 2,079,112** are about stages in series. They use the same
+    rule as US 4,490,691 for staggering the thresholds (8 dB per stage, at most 2:1).
+    They also describe cross-coupling the stages, which our code does not do. GB
+    2,079,112 says its 0 dB is "a nominal maximum or reference level", with 10 to 20 dB
+    of headroom above it. That does not settle what "Dolby level" is in a file.
+  - **GB 2,079,114** is the antisaturation patent: a gentle roll-off of 3 to 6 dB per
+    octave in the main path, which can reach down to 2 to 3 kHz, so quiet sounds keep
+    their noise reduction. Our shelves (7 kHz and 60 Hz) are guesses; the high one
+    starts above the 2 to 3 kHz that the patent allows.
+  - **GB 2,079,113** is the spectral skewing patent: a sharp 18 dB per octave low-pass
+    with a corner near 10 kHz. Our code uses 12 kHz.
+
+  None of them gives the type of the FETs or the values of the all-pass networks.
+- **The photos of the card** (the shield removed, and a hand-wired prototype) show op-amps
+  marked LF442 and RC4532, and board labels for plus and minus 9 volts. The transistors,
+  including the likely FETs, are in plastic cases whose markings cannot be read.
+- **The manual of the Model 363 unit** describes calibration. Dolby level is a level
+  inside the unit; Dolby noise (pink noise with a 20 ms gap every 2 seconds) is recorded
+  15 dB below it; and "Auto Compare" lets you hear a level error between the tape and
+  the unit's own noise. It gives no flux or digital level for Dolby level.
 - **The onsemi note** gives the general law of a FET used as a variable resistor.
 - **The Csound manual** was used to check every opcode in `sr-record.csd`: its name, its
   arguments and what it does. The code is tested with Csound 6.18; the manual we read is
@@ -220,6 +296,11 @@ copyright. A link to the document is enough.
   (Dolby B-type), for the control circuits.
 - US patent 3,631,365, R. Dolby, "Signal compressors and expanders", filed 20 October
   1969, granted 28 December 1971, for the variable filter with a FET.
+- US patents 3,846,719 and 4,498,060, and UK patent applications GB 2,079,112, 2,079,113
+  and 2,079,114, all printed on the shield of an SR card.
+- Photos of an SR card, "Dolby SR card for multrack" and "... without shield", Wikimedia
+  Commons, CC BY-SA 4.0, taken by Maxxim123.
+- Dolby Model 363 user's manual, from https://www.richardhess.com/manuals/Dolby/
 - onsemi application note AN-6603, for how a FET behaves as a variable resistor.
 - The Csound manual, https://github.com/csound/manual (source of the Csound 7 manual).
 
@@ -236,6 +317,11 @@ As listed by Google Patents, checked on 2026-12-21:
 | US 4,498,055 | modulation control | 1981 | 1985 | 2002-02-05 |
 | US 4,736,433 | action substitution and superposition | 1986 | 1988 | 2005-06-17 |
 | US 4,922,535 | control of transients | 1986 | 1990 | 2007-05-01 |
+| US 3,846,719 | noise reduction systems (first compressor and expander) | 1973 | 1974 | yes, no date noted |
+| US 4,498,060 | series bi-linear circuits, cross-coupling | 1981 | 1985 | yes, no date noted |
+
+The three UK documents GB 2,079,112 to 2,079,114 (first filed in the US in 1980) are
+published applications, marked as expired by Google Patents, checked on 2026-12-22.
 
 These are the US patents used as sources here. This is not a search of every patent on
 SR or of patents in other countries, and it is not legal advice. An expired patent

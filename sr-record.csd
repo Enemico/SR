@@ -38,6 +38,13 @@ giOverLF = ampdb(10) - 1     ; overshoot threshold, low frequency stages: at 16 
 giSecond = ampdb(26) - 1     ; secondary suppressor threshold (guess)
 giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
 giOut = 1                    ; output level (sr-record.sh sets it to undo any gain it puts on the input; now 0 dB)
+; ---- limiter on each of the six signals that are added up (not in the paper) ----
+giStageCeiling = -3          ; dBFS: one threshold for all six
+giStageKnee = giStageCeiling - 20 * log10(giRef)   ; the same, in dB against the Dolby level, as StageLimit wants it
+giLook = 0.001               ; lookahead in seconds; every limiter delays its signal by this
+giLimRatio = 100
+giLimAttack = 0.00002        ; 20 microseconds
+giLimRelease = 0.15
 giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
 
 ; ---- times in seconds (pp. 110-112) ----
@@ -227,6 +234,15 @@ opcode LowStage, a, akkkkki
   xout aout * giStage
 endop
 
+; ---- limiter, used on each of the six signals before they are added (not in the paper) ----
+; iknee in dB against the Dolby level. compress2 counts 0.31 dB below full scale as its 0, hence the 0.31.
+opcode StageLimit, a, ai
+  ain, iknee xin
+  ik = iknee + 20 * log10(giRef) - 0.31
+  aout compress2 ain, abs(ain), -90, ik, ik, giLimRatio, giLimAttack, giLimRelease, giLook
+  xout aout
+endop
+
 ; ---- Fig. 1, p. 101: the whole recording half ----
 opcode Record, a, a
   ain xin
@@ -248,24 +264,47 @@ opcode Record, a, a
   aHigh40 butterhp aTopCut, 40
   askewed = aHigh40 + (aTopCut - aHigh40) * ampdb(-25)
 
-  kMC1, kMC2, kMC3, kMC4, kMC5, kMC6, kMC7, kMC8 ModulationControl aPrevSum, askewed
+  aSkewedMC delay askewed, 2 * giLook      ; same time as aPrevSum, which is 2 lookaheads late
+  kMC1, kMC2, kMC3, kMC4, kMC5, kMC6, kMC7, kMC8 ModulationControl aPrevSum, aSkewedMC
 
   ; three stage levels, high level first (thresholds p. 106). A high and a low stage work side by side.
   aHigh1 HighStage askewed, kMC1, kMC2, kMC3, -30, 0      ; high level stage
   aLow1 LowStage askewed, kMC4, kMC5, kMC6, kMC7, kMC8, -30
-  aSum1 = askewed + aHigh1 + aLow1
+  aHigh1 StageLimit aHigh1, giStageKnee
+  aLow1 StageLimit aLow1, giStageKnee
+  aSkewedLate StageLimit askewed, giStageKnee             ; the main signal has the same limiter
+  aSum1 = aSkewedLate + aHigh1 + aLow1                    ; each limiter delays by giLook, so from here on everything is one giLook later
   aHigh2 HighStage aSum1, kMC1, kMC2, kMC3, -48, 0        ; mid level stage
   aLow2 LowStage aSum1, kMC4, kMC5, kMC6, kMC7, kMC8, -48
-  aPrevSum = aSum1 + aHigh2 + aLow2
+  aHigh2 StageLimit aHigh2, giStageKnee
+  aLow2 StageLimit aLow2, giStageKnee
+  aSum1Late delay aSum1, giLook
+  aPrevSum = aSum1Late + aHigh2 + aLow2
   aHigh3 HighStage aPrevSum, kMC1, kMC2, kMC3, -62, 1     ; low level stage, high frequencies only
+  aHigh3 StageLimit aHigh3, giStageKnee
 
   ; stage signal combiner and antisaturation (Fig. 1, p. 101; section 2.7, p. 106)
-  acombined = aSum1 + aHigh2
+  acombinedIn = aSum1Late + aHigh2
+  acombined delay acombinedIn, giLook
+  aLow2Late delay aLow2, giLook
   aLow7k zdf_1pole acombined, 7000
   acombined = aLow7k + (acombined - aLow7k) * ampdb(-6)
   aLow60 zdf_1pole acombined, 60
   acombined = acombined - aLow60 * (1 - ampdb(-6))
-  xout acombined + aLow2 + aHigh3
+  xout acombined + aLow2Late + aHigh3
+endop
+
+; ---- limiter on the output, after the sum (not in the paper) ----
+opcode MasterLimit, aa, aa
+  aL, aR xin
+  ; one detector for both channels, so the stereo image does not move
+  adet max abs(aL), abs(aR)
+  ; threshold 0 dBFS: compress2 counts 0.31 dB below full scale as its 0, so the knee is -0.31
+  ; ratio 8; attack and release are the same as in the six limiters
+  ; before the sum (giLimAttack, giLimRelease); gate -90 (off), lookahead 5 ms (delays the sound)
+  aL compress2 aL, adet, -90, -0.31, -0.31, 8, giLimAttack, giLimRelease, 0.005
+  aR compress2 aR, adet, -90, -0.31, -0.31, 8, giLimAttack, giLimRelease, 0.005
+  xout aL, aR
 endop
 
 instr 1                                     ; p4 = stereo file at the file rate
@@ -275,13 +314,7 @@ instr 1                                     ; p4 = stereo file at the file rate
   aoutL = aoutL * giOut
   aoutR = aoutR * giOut
   if giLimit == 1 then                      ; not part of SR
-    ; one detector for both channels, so the stereo image does not move
-    adet max abs(aoutL), abs(aoutR)
-    ; ceiling -1 dB: compress2 counts 0.31 dB below full scale as its 0, so the knee is -0.69
-    ; attack 20 us: the fastest of the UREI 1176 limiter; release 250 ms: middle of its 50 ms to 1.1 s
-    ; ratio 20: the highest single ratio of the 1176; gate -90 (off), lookahead 5 ms (delays the sound)
-    aoutL compress2 aoutL, adet, -90, -0.69, -0.69, 20, 0.00002, 0.25, 0.005
-    aoutR compress2 aoutR, adet, -90, -0.69, -0.69, 20, 0.00002, 0.25, 0.005
+    aoutL, aoutR MasterLimit aoutL, aoutR
   endif
   outs aoutL, aoutR
 endin

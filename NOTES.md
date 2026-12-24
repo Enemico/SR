@@ -194,6 +194,52 @@ overshoot suppressors do not hold it back enough.
 Silence stays silent. Full-scale noise and a full-scale square wave give no invalid
 samples; their output reaches +17.5 and +20.2 dBFS with both sets of values.
 
+### A limiter on the side path of each stage
+
+The code has no limiter on the audio of the side path; the control only turns the gain
+down. The paper (section 2.4) says that SR cannot use "simple overshoot suppression
+diodes" on the audio as the older systems do, and works on the control signals instead.
+As a test anyway, a waveshaper (`tanh`, which bends the waveform at once, with no control
+signal or smoothing) was put on the output of each stage, with its ceiling at 0.5, 1, 2
+or 4 times the stage threshold level times the stage boost. This is not the limiter of
+the sources (a variable gain turned down by a smoothed, rectified control signal). The
+repository was not changed.
+
+| Ceiling | loud | quiet | rise | near | paper check, average / worst |
+|---|---|---|---|---|---|
+| none (as it is) | 2.5 | 20.1 | 20.5 | 13.0 | 3.3 / 9.6 dB |
+| 0.5 | 0.1 | 14.7 | 21.4 | -1.6 | 10.1 / 24.3 dB |
+| 1 | 0.2 | 16.1 | 20.9 | -2.0 | 9.3 / 25.1 dB |
+| 2 | 0.5 | 17.5 | 20.4 | -0.4 | 8.3 / 27.2 dB |
+| 4 | 1.0 | 18.8 | 20.3 | 0.9 | 7.4 / 25.0 dB |
+
+A limiter on the whole stage output removes the loud excess, but it also removes the
+boost of quiet tones next to a loud one (near falls from 13 to about 0) and of quiet
+sounds, and the paper check gets much worse. The paper's limiting works inside each band,
+under the control of that band, which is what the gain reduction in the code does. So a
+waveshaper on the stage output is the wrong thing. The rise does not change.
+
+A second test used Csound's `compress2` instead, with the numbers of US 3,846,719: the
+limiter starts at -40 dB, is fully limited at -30 dB (relative to Dolby level, so -54 and
+-44 dBFS), ratio 20:1, attack 1 ms, release 100 ms in the high stages and 300 ms in the low
+stages, no lookahead. It is on the output of every stage. Measured in Csound; dB added:
+
+| Tone | as it is | limiter | paper |
+|---|---|---|---|
+| 1 kHz at -60 | 23.1 | 23.3 | |
+| 1 kHz at -20 | 9.9 | 3.4 | about 7.5 (600 Hz) |
+| 1 kHz at 0 | 4.2 | 0.1 | about 1 (600 Hz) |
+| 10 kHz at -60 | 16.2 | 11.8 | 23 |
+| 10 kHz at 0 | -1.5 | -4.8 | |
+| quiet 5 kHz next to 800 Hz at 0 | 14.6 | 0.8 | 16.5 |
+| quiet 10 kHz next to 800 Hz at 0 | 18.1 | -2.4 | 18 |
+| quiet 2 kHz next to 200 Hz at 0 | 22.0 | 2.2 | 18 |
+
+The loud excess goes (1 kHz at 0 dB: 0.1 dB added), but so does the boost of quiet tones
+next to a loud one, and the mid-level curve falls below the paper. Giving the low stages
+a slower release changed nothing worth noting. The limiter sees the whole side path of the
+stage, so a loud tone turns down the quiet tones in the same path.
+
 ### The 12 kHz filter of the spectral skewing
 
 Csound's `butterlp` cuts 11 dB more at 18 kHz than the analog filter would, at 44.1 kHz.
