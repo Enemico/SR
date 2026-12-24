@@ -42,10 +42,10 @@ giOut = 1                    ; output level (sr-record.sh sets it to undo any ga
 giStageCeiling = -3          ; dBFS: one threshold for all six
 giStageKnee = giStageCeiling - 20 * log10(giRef)   ; the same, in dB against the Dolby level, as StageLimit wants it
 giLook = 0.001               ; lookahead in seconds; every limiter delays its signal by this
-giLimRatio = 100
+giLimRatio = 8
 giLimAttack = 0.00002        ; 20 microseconds
 giLimRelease = 0.15
-giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
+giLimit = 1                  ; 1 = limiter on the output (default); sr-record.sh --no-limit sets it to 0
 
 ; ---- times in seconds (pp. 110-112) ----
 giFixedFast = 0.015          ; fixed band control, first smoothing, both stage kinds
@@ -235,10 +235,11 @@ opcode LowStage, a, akkkkki
 endop
 
 ; ---- limiter, used on each of the six signals before they are added (not in the paper) ----
-; iknee in dB against the Dolby level. compress2 counts 0.31 dB below full scale as its 0, hence the 0.31.
+; iknee in dB against the Dolby level. compress2 acts 0.31 dB below the number it is given (its source adds a bias of 90,
+; full scale is 90.31 dB), so the number is the threshold plus 0.31.
 opcode StageLimit, a, ai
   ain, iknee xin
-  ik = iknee + 20 * log10(giRef) - 0.31
+  ik = iknee + 20 * log10(giRef) + 0.31
   aout compress2 ain, abs(ain), -90, ik, ik, giLimRatio, giLimAttack, giLimRelease, giLook
   xout aout
 endop
@@ -299,11 +300,11 @@ opcode MasterLimit, aa, aa
   aL, aR xin
   ; one detector for both channels, so the stereo image does not move
   adet max abs(aL), abs(aR)
-  ; threshold 0 dBFS: compress2 counts 0.31 dB below full scale as its 0, so the knee is -0.31
-  ; ratio 8; attack and release are the same as in the six limiters
+  ; threshold -0.1 dBFS: compress2 acts 0.31 dB below the number it is given, so the number is -0.1 + 0.31 = 0.21
+  ; ratio 100; attack and release are the same as in the six limiters
   ; before the sum (giLimAttack, giLimRelease); gate -90 (off), lookahead 5 ms (delays the sound)
-  aL compress2 aL, adet, -90, -0.31, -0.31, 8, giLimAttack, giLimRelease, 0.005
-  aR compress2 aR, adet, -90, -0.31, -0.31, 8, giLimAttack, giLimRelease, 0.005
+  aL compress2 aL, adet, -90, 0.21, 0.21, 100, giLimAttack, giLimRelease, 0.005
+  aR compress2 aR, adet, -90, 0.21, 0.21, 100, giLimAttack, giLimRelease, 0.005
   xout aL, aR
 endop
 

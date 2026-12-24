@@ -34,7 +34,6 @@ cd SR
 ```
 ./sr-record.sh song.wav            # writes song-rec.wav
 ./sr-record.sh a.wav b.mp3 c.flac  # several files, one after the other
-./sr-record.sh --limit song.wav           # with the limiter, writes song-rec-limit.wav
 ./sr-record.sh --giM 0.4 song.wav         # stronger modulation control, writes song-rec-giM0.4.wav
 ```
 
@@ -43,8 +42,8 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 
 | Option | What it does |
 |---|---|
-| `--limit` | a limiter in Csound (`compress2`) on the output turns down the peaks above 0 dBFS (8:1, same attack and release as the six limiters before the sum). Not part of SR |
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
+| `--no-limit` | switches off the limiter on the output (it is on by default). The six limiters before the sum stay on. Not part of SR |
 | `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
 The code takes Dolby level, the reference level of SR, as +4 dBu (0 VU). With the
@@ -52,19 +51,14 @@ European alignment of 0 dBu = -18 dBFS (EBU R68) that is -14 dBFS in the file. T
 input is not changed, so a file is processed as if its -14 dBFS level were Dolby level
 (`giRef` in `sr-record.csd`). The paper does not give this level.
 
-**Without `--limit` the output can go over full scale**, in short spikes at sudden loud
-starts and more on loud music. The 32-bit float WAV keeps those peaks, so the file itself
-is not clipped. It can clip when it is played, because a sound card cannot go above full
-scale, and it will clip if it is converted to MP3 or 16-bit as it is. Lowering the file by
-4 dB helps for some music, but not for every loud track or single spike:
-
-```
-ffplay -nodisp -autoexit -af volume=-4dB song-rec.wav     # to listen
-ffmpeg -i song-rec.wav -af volume=-4dB song-rec.mp3       # to make a copy
-```
-
-With `--limit` only the loudest moments are changed, and nothing goes over full scale.
-Use it for a file that goes to 16-bit or MP3.
+**Limiters.** SR boosts the sound, and the sum of the boosted signals goes over full scale at
+sudden loud starts and on loud music. The code therefore has seven limiters (they are not part
+of SR): one on each of the six signals before the sum (threshold -3 dBFS, ratio 8:1, always
+on) and one on the output (threshold -0.1 dBFS, ratio 100:1, on by default, `--no-limit`
+switches it off). All seven have a hard knee, an attack of 20 microseconds and a release of
+150 ms. The sound is delayed by 8 ms (3 ms without the output limiter), which `sr-record.sh`
+cuts off the start of the file. On the songs we tried, nothing goes over full scale with
+the output limiter on. The output is still a 32-bit float WAV.
 
 It takes about 7.5 seconds for 10 seconds of 44.1 kHz audio (Intel i7-6820HQ, one core).
 
@@ -104,12 +98,13 @@ five stages. This is what each of them gets before and during the sum, as in `sr
 | 5 | Low 2 (-48) | x1.60 | yes | Same filters as low 1. No antisaturation: it is added after the combiner filters. | its input is 1 ms late; limiter 1 ms, plain delay 1 ms before the final sum: 3 ms |
 | 6 | High 3 (-62) | x1.60 | yes | Same filters as high 1. No antisaturation. | its input (the 2nd stage adder) is 2 ms late; limiter 1 ms: 3 ms |
 
-The limiter is `compress2` with the same settings on all six: threshold -3 dBFS, ratio 100:1, attack 20 microseconds,
+The limiter is `compress2` with the same settings on all six: threshold -3 dBFS, ratio 8:1, attack 20 microseconds,
 release 150 ms, lookahead 1 ms (`giStageCeiling`, `giLimRatio`, `giLimAttack`, `giLimRelease`, `giLook`). The
 lookahead delays the signal it works on by 1 ms. That is where the delay comes from, so every signal arrives at the sum
 3 ms late, and the input of stage 2 (1 ms late) and of stage 3 (2 ms late) are late by the same amount. The
 modulation control gets the main signal delayed by 2 ms, so it lines up with the 2nd stage adder. The limiters are
-not in the paper. `sr-record.sh` cuts the 3 ms off the start of its output.
+not in the paper. The limiter on the output (lookahead 5 ms) comes after the sum. `sr-record.sh` cuts the 3 ms and
+these 5 ms off the start of its output.
 
 `giStage` is `ampdb(8.3) - 1`. The stage output is added to a signal that already contains
 its band, so adding 1.60 times the band gives the boost of 8.3 dB in that band (the paper says
@@ -170,7 +165,7 @@ more boost. We do not know whether it can be heard.
 **The first instant of a sudden loud sound is boosted too much.** A circuit cannot turn the
 boost down before the loud sound has arrived. A real SR card would have the same limit,
 and we do not know how large its overshoot is. In the code this shows as short spikes over
-full scale (see `--limit` above).
+full scale before the limiters (see "Limiters" above).
 
 **Listening.** A processed file has more detail and treble, as SR should give. A higher
 `--giM` sounds more intense and can be too much. The playback half, which would take the
