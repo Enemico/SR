@@ -97,7 +97,7 @@ five stages. This is what each of them gets before and during the sum, as in `sr
 
 | # | Signal | Gain applied | Filters applied |
 |---|---|---|---|
-| 1 | Main signal | none, it goes in at its own level | Skewing: 12 kHz low-pass, so above 12 kHz it is -35 dB; 40 Hz high-pass, so below 40 Hz it is -25 dB. Then the combiner antisaturation: -6 dB above 7 kHz and -6 dB below 60 Hz. |
+| 1 | Main signal | none, it goes in at its own level | Skewing: 12 kHz low-pass, so above 12 kHz it is -35 dB; high-pass of the Cat. 280 drawing (two poles at 41.6 Hz, two zeros at 10.6 Hz), so it is -3.4 dB at 40 Hz and -23.7 dB below 10 Hz. Then the combiner antisaturation: -6 dB above 7 kHz and -6 dB below 60 Hz. |
 | 2 | High 1 (-30) | x1.60 (`giStage`) | Input: 800 Hz and 400 Hz high-pass. Then the fixed and sliding band network. Output: 400 Hz filter. Then the same antisaturation as the main signal. |
 | 3 | Low 1 (-30) | x1.60 | Fixed and sliding band network, with a simulated inductor. Output: 800 Hz low-pass. Then the same antisaturation. |
 | 4 | High 2 (-48) | x1.60 | Same filters as high 1. Then the same antisaturation. |
@@ -190,8 +190,8 @@ and the open fault are in [NOTES.md](NOTES.md).
 | How sharply each stage limits its side path (the paper: "highly limited" above a low threshold, then allowed to rise to a fraction of the main path; section 2.4 says SR cannot use the simple audio diode limiters of the older systems and works on the control signals instead) | the gain reduction by the control, with a straight-line FET law; no limiter on the audio, as in the paper. The first samples of a sudden loud sound still pass at full boost | `Conductance` |
 | Overall level correction in the combiner (the paper says "about 1 dB", not which way) | left out | |
 | Diodes that speed up the recovery of the controls (no values) | left out | |
-| Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB | in `Record` |
-| Smoothing times and weighting filters of each stage's control circuits (they differ, says the paper) | taken from the Cat. 280 drawings for the sliding band control (weighting filter, first smoothing time); one value for all stages for the rest, not compared with the drawings yet | in `HighStage`, `LowStage` |
+| Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB (the Cat. 280A drawing has a passive network with corners at about 340 Hz and 3.4 kHz, but one of its resistors is "adjusted on test" and the loads are on other boards, so the depth cannot be worked out; code left as it is) | in `Record` |
+| Smoothing times and weighting filters of each stage's control circuits (they differ, says the paper) | taken from the Cat. 280 drawings for the sliding band control (weighting filter, first smoothing time) and the first smoothing of the fixed band control; the second smoothing times are from the paper, not found in the drawings as a single R x C | in `HighStage`, `LowStage` |
 
 ### What would help
 
@@ -225,9 +225,9 @@ copyright. A link to the document is enough.
   - Instead a raw rectified signal from the output of the stage's variable gain element
     charges the last smoothing capacitor directly. This path has "substantially a zero
     attack and decay time constant". In the patent's example (a jump from -30 to -10 dB)
-    the overshoot lasts about 10 microseconds, "essentially ultrasonic". In our code a
-    sudden loud sound overshoots for 2.5 ms (a kick) to 15 ms (5 kHz), so our suppressors
-    are slower than that.
+    the overshoot lasts about 10 microseconds, "essentially ultrasonic". Our suppressors
+    charge in 10 microseconds (high frequency stages) and 22 microseconds (low frequency
+    stages). We have not measured how long a sudden sound overshoots with these values.
   - The overshoot suppressors start about 10 dB above the steady thresholds, phased in
     gradually. Our code uses 16 dB and 26 dB (`giOver`, `giSecond`), raised from 10 and 20
     because they acted too often on noise.

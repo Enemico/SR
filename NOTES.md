@@ -126,7 +126,7 @@ number was tried lower and higher, one at a time. All values are in dB, averaged
 | `giStage` 7 / 9 dB (now 8.3) | 1.8 / 3.2 | 17.4 / 21.1 | 21.5 / 20.1 | 10.5 / 14.7 |
 | `giOver` 10 / 22 dB (now 16) | 2.5 / 2.5 | 19.8 / 20.2 | 20.4 / 20.5 | 13.0 / 12.6 |
 | `giSecond` 20 / 32 dB (now 26) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.5 | 12.9 / 12.9 |
-| `giCharge` 0.3 / 3 ms (now 1) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.4 | 13.1 / 13.7 |
+| `giCharge` 0.3 / 3 ms (old test; now `giChargeHF` 0.01 ms and `giChargeLF` 0.022 ms) | 2.5 / 2.5 | 20.1 / 20.1 | 20.5 / 20.4 | 13.1 / 13.7 |
 | sliding threshold, high: -30 / -10 dB (now -20) | 1.6 / 3.5 | 18.8 / 21.1 | 20.8 / 20.5 | 11.1 / 14.6 |
 | sliding threshold, low: -20 / 0 dB (now -10) | 2.5 / 2.9 | 20.1 / 20.1 | 20.6 / 20.5 | 12.5 / 14.4 |
 
@@ -292,7 +292,8 @@ With one loud octave on top of quiet pink noise (-60), the boost is lowest aroun
 loud octave, as it should be. But **the overshoot suppressors act all the time on noise**,
 where the paper says they rarely operate (p. 106). With a loud octave at 1 kHz they add
 distortion that lifts the other octaves by up to 31 dB, more than the full boost (with
-`giCharge` 1000, which turns them off: up to 17 dB).
+the old `giCharge` set to 1000, which turned them off: up to 17 dB; measured with the old
+1 ms charge time, not repeated).
 
 **Changed:** `giOver` (high frequency stages) is now 16 dB instead of 10, and `giSecond`
 26 dB instead of 20. This departs from the paper's "about 10 dB". The low frequency
@@ -381,6 +382,18 @@ Three values were put into the code one after the other (branch `stanford`), eac
 | High stages: sliding band weighting is a differentiator, not a 10 kHz high-pass | 2.53 | 16.7 |
 | and low stages: weighting is a 78 Hz high-pass, not an 80 Hz low-pass | 2.35 | 9.6 |
 | and high stages: first sliding smoothing 8.2, 4.3 and 3.3 ms, not 5 ms | 2.44 | 10.6 |
+| and high stages: fixed band first smoothing 8.2 ms (82K x 100N), not 15 ms | 2.44 | 9.3 |
+| and the low side of the spectral skewing is the drawing's network, not a 40 Hz high-pass with a -25 dB floor | 2.58 | 11.0 |
+
+The skewing network (sheet 1, IC702A is only a follower) was worked out with `~/claude/scripts/sr-skewing-response.pl`:
+the 12 kHz low-pass and its -35 dB floor are as in the code; the low side has two zeros at 10.6 Hz and two poles at 41.6 Hz
+(-3.4 dB at 40 Hz, floor -23.7 dB). The old 40 Hz Butterworth with a floor was 3 dB off at 20 Hz and 15 dB off at 10 Hz.
+Only the rows at 25 Hz and the rows with a 60 or 100 Hz probe next to a loud 200 Hz tone changed; the first got closer
+(quiet 25 Hz: -2.1 to -0.4 dB), the others moved by 1 to 2 dB, in the swinging rows.
+
+The low stages' fixed band first smoothing is 150K x 100N = 15 ms in the drawing, as in the
+code. The second smoothings (160, 80, 300 and 150 ms) were not found as a simple R x C in the
+drawings; the low stage fixed band has 1M6 x 220N = 350 ms near C222, not traced fully. They stay as in the paper.
 
 Four to seven rows move by more than 3 dB with each change, both better and worse. They are
 all quiet probes next to loud tones. The changes were kept because the drawings show them, not

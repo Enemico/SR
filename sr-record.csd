@@ -46,7 +46,8 @@ giLimRelease = 0.15          ; output limiter: 150 ms
 giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
 
 ; ---- times in seconds (pp. 110-112) ----
-giFixedFast = 0.015          ; fixed band control, first smoothing, both stage kinds
+giHighFixedFast = 0.0082     ; high frequency stage, fixed band control, first smoothing: feedback R x C of the control amplifiers, 82K x 100N (R188 C114, R193 C115 on sheet 4)
+giLowFixedFast = 0.015       ; low frequency stage, fixed band control, first smoothing: 150K x 100N (R2154 C220, R2181 C224 on sheet 4)
 giHighFixedSlow = 0.16       ; high frequency stage, fixed band control, second smoothing
 ; high frequency stage, sliding band control, first smoothing: feedback R x C of the control amplifier in the
 ; Cat. 280 drawings, 82K x 100N, 43K x 100N and 33K x 100N for the stages at -30, -48 and -62 dB (the paper: about 5 ms)
@@ -157,9 +158,9 @@ opcode HighStage, a, akkkii
   aout filter2 anode, 2, 1, 1 + ig, (ig - 1) * 0.999, -0.999   ; 400 Hz output filter (Fig. 9, p. 109); 0.999 limits its boost near 0 Hz
 
   ; fixed band control: main and pass-band circuits (15 ms), maximum selector, 160 ms, suppressor (p. 110)
-  aMain Smooth max(abs(aFixedBand) - a(kMC3), a(0)), giFixedFast
+  aMain Smooth max(abs(aFixedBand) - a(kMC3), a(0)), giHighFixedFast
   aHigh1600 zdf_1pole aFixedBand, 1600, 1
-  aPass Smooth abs(aHigh1600), giFixedFast
+  aPass Smooth abs(aHigh1600), giHighFixedFast
   kSelected = max(k(aMain), k(aPass))
   kOvershoot = max(Peak(aFixedBand) - kMC3 - giOver * ifixedlimit, 0)
   kNew Follow kFixedControl, kSelected, giHighFixedSlow
@@ -207,9 +208,9 @@ opcode LowStage, a, akkkkki
   aLow800 zdf_1pole aFixedBand, 800
   aWeighted zdf_1pole aLow800, 1600
   aHigh200 zdf_1pole aWeighted, 200, 1      ; Fig. 11, p. 113; Fig. 10 leaves this filter out (p. 114)
-  aMain Smooth max(abs(aHigh200) - a(kMC6), a(0)), giFixedFast
+  aMain Smooth max(abs(aHigh200) - a(kMC6), a(0)), giLowFixedFast
   aLow400 zdf_1pole aWeighted, 400
-  aPass Smooth abs(aLow400), giFixedFast
+  aPass Smooth abs(aLow400), giLowFixedFast
   kSelected = max(k(aMain), k(aPass))
 
   ; overshoot suppressors (Fig. 11, p. 113; text pp. 112 and 114)
@@ -262,8 +263,23 @@ opcode Record, a, a
   ib0 = (sqrt(iA0) + sqrt(max(iB1, 0))) / 2
   aLow12k filter2 ain, 2, 2, ib0, sqrt(iA0) - ib0, ia1, ia2
   aTopCut = aLow12k + (ain - aLow12k) * ampdb(-35)
-  aHigh40 butterhp aTopCut, 40
-  askewed = aHigh40 + (aTopCut - aHigh40) * ampdb(-25)
+  ; low frequency side: the network of C707 220N, C708 100N, R710 68K1, R712 150K, R711 17K4, R713 56K2 and R714 4K75
+  ; in front of IC702A (Cat. 280A sheet 1). Worked out from the drawing (script sr-skewing-response.pl): two zeros at
+  ; 10.6 Hz, two poles at 41.6 Hz (Q 0.67), so -3.4 dB at 40 Hz and a floor of -23.7 dB. Turned into a digital filter
+  ; with the bilinear transform
+  iC1 = 220e-9
+  iC2 = 100e-9
+  iG1 = 1 / 68100
+  iG2 = 1 / 150000
+  iGc = 1 / 17400
+  iGg = 1 / 56200
+  in1 = (iC1 * iG2 + iC2 * iG1) / (iC1 * iC2)
+  in0 = iG1 * iG2 / (iC1 * iC2)
+  id1 = in1 + iGg * (iC1 + iC2) / (iC1 * iC2)
+  id0 = in0 + iGg * (iG1 + iG2 + iGc) / (iC1 * iC2)
+  ik = 2 * sr
+  ia0 = ik * ik + id1 * ik + id0
+  askewed filter2 aTopCut, 3, 2, (ik * ik + in1 * ik + in0) / ia0, (2 * in0 - 2 * ik * ik) / ia0, (ik * ik - in1 * ik + in0) / ia0, (2 * id0 - 2 * ik * ik) / ia0, (ik * ik - id1 * ik + id0) / ia0
 
   kMC1, kMC2, kMC3, kMC4, kMC5, kMC6, kMC7, kMC8 ModulationControl aPrevSum, askewed
 
