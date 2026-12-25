@@ -351,6 +351,54 @@ python3 spectrum-compare.py original.wav processed.wav
 
 Prints how the average spectrum of a processed file differs from the original.
 
+The same 52 values are checked in Csound only, one short run per point:
+`sh tools/sr-check-in-csound.sh`. On 2026-12-25 it gave an average difference of 1.98 dB and
+a worst point of 10.6 dB for `main`. Points next to a loud tone swing by 5 to 10 dB for very
+small changes, so this check cannot judge small changes there.
+
+## The Cat. 280 drawings (2026-12-25)
+
+All four sheets of the Cat. 280 service drawings (Stanford, Ray Dolby papers) were read by
+eye. The notes with all values are in `NOTES-sheet1-280A.md` to `NOTES-sheet4-280B.md`, kept
+outside the repository because the drawings are copyrighted. Digits may be misread.
+
+What the drawings show:
+
+- Each stage has the same circuit shape; only some values differ. The three high frequency
+  stages share one FET driver (20K, 160K, 160K, 20K, 4.7 V zener, 750K); the two low frequency
+  stages share another (18K, 43K, 43K, 18K, 4.7 V zener). The two jumper resistors that set
+  the FET law ("LAW 1", "LAW 2") are marked "adjusted on test", so there are no law numbers.
+- The sliding band control is linear in level (65.8 and 22.5 mV for inputs 9.3 dB apart: a
+  ratio of 2.92 for 2.92), with an idle offset of -14.4 mV. The code is linear too, without offset.
+- The FET gate sits at about -2.4 V with a signal and -2.5 V without, so the law is steep.
+- The low frequency overshoot suppressor decays with 47K x 470N = 22 ms (paper: about 20 ms).
+
+Three values were put into the code one after the other (branch `stanford`), each run with the
+52 point check (`main`: 1.98 average, 10.6 worst):
+
+| Change | Average | Worst |
+|---|---|---|
+| High stages: sliding band weighting is a differentiator, not a 10 kHz high-pass | 2.53 | 16.7 |
+| and low stages: weighting is a 78 Hz high-pass, not an 80 Hz low-pass | 2.35 | 9.6 |
+| and high stages: first sliding smoothing 8.2, 4.3 and 3.3 ms, not 5 ms | 2.44 | 10.6 |
+
+Four to seven rows move by more than 3 dB with each change, both better and worse. They are
+all quiet probes next to loud tones. The changes were kept because the drawings show them, not
+because of the score. The rows that are far off (a 60 Hz probe next to a loud 200 Hz tone:
++12.6 against +2; a 200 Hz probe next to a loud 800 Hz tone: +12 against +6) were not fixed by
+any of them. The most likely cause left is the FET law, for which there are no numbers.
+
+The swinging of the controls (a loud 800 Hz tone: the fixed control moves by +-0.04 of its
+threshold, about 10 Hz) depends on the steepness `giG` of the law:
+
+| `giG` | Wobble | Check: average | Check: worst |
+|---|---|---|---|
+| 300 (now) | +-0.04 | 2.44 | 10.6 |
+| 100 | +-0.025 | 2.72 | 8.7 |
+| 30 | none | 3.76 | 23.8 |
+
+A flatter law calms the control but makes the curve worse. `giG` and `giV` stay guesses.
+
 ## Behaviour compared with the paper's text
 
 Measured with single tones on 2026-12-22. Levels are in dB relative to the reference

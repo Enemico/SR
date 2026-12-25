@@ -45,9 +45,8 @@ for in in "$@"; do
     rate=$(ffprobe -v error -show_entries stream=sample_rate -of csv=p=0 "$in")
     ffmpeg -v error -y -i "$in" -af "volume=${gain}dB" -ac 2 -c:a pcm_f32le "$work/in.wav"
     secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$work/in.wav")
-    # the six limiters in sr-record.csd delay the sound by 3 ms (3 * giLook), and the --limit limiter by 5 ms more:
-    # run that much longer and cut it off the start
-    delay=$((rate * (3 + limit * 5) / 1000))
+    # the limiter delays the sound by 5 ms: run that much longer and cut it off the start
+    delay=$((limit * rate * 5 / 1000))
     secs=$(awk -v s="$secs" -v d="$delay" -v r="$rate" 'BEGIN { printf "%.6f", s + d / r }')
     printf 'i1 0 %s "%s"\ne\n' "$secs" "$work/in.wav" > "$work/s.sco"
     csound -d -m0 -W -f -r "$rate" -o "$work/out.wav" "$work/o.orc" "$work/s.sco" > "$work/log" 2>&1 ||

@@ -36,21 +36,23 @@ giM = 0.2                    ; strength of the modulation control signals (guess
 giOver = ampdb(16) - 1       ; overshoot threshold, high frequency stages
 giOverLF = ampdb(10) - 1     ; overshoot threshold, low frequency stages: at 16 a sudden 50 Hz tone got through
 giSecond = ampdb(26) - 1     ; secondary suppressor threshold (guess)
-giCharge = 0.001             ; seconds a suppressor needs to charge its integrator (guess)
-giOut = 1                    ; output level (sr-record.sh sets it to undo any gain it puts on the input; now 0 dB)
-; ---- limiter on each of the six signals that are added up (not in the paper) ----
-giStageCeiling = -3          ; dBFS: one threshold for all six
-giStageKnee = giStageCeiling - 20 * log10(giRef)   ; the same, in dB against the Dolby level, as StageLimit wants it
-giLook = 0.001               ; lookahead in seconds; every limiter delays its signal by this
-giLimRatio = 100
-giLimAttack = 0.00002        ; 20 microseconds
-giLimRelease = 0.15
+; seconds a suppressor needs to charge the final integrator: the 100 ohm resistor in series with the capacitor
+; (EP 0236076, appendix: 0.1 uF in the high stages, 0.22 uF in the low stages) gives 10 and 22 microseconds
+giChargeHF = 0.00001
+giChargeLF = 0.000022
+giOut = 1                  ; output level (sr-record.sh sets it to undo any gain it puts on the input; now 0 dB)
+giLimAttack = 0.00002        ; output limiter: 20 microseconds
+giLimRelease = 0.15          ; output limiter: 150 ms
 giLimit = 0                  ; 1 = limiter on the output (sr-record.sh --limit sets it)
 
 ; ---- times in seconds (pp. 110-112) ----
 giFixedFast = 0.015          ; fixed band control, first smoothing, both stage kinds
 giHighFixedSlow = 0.16       ; high frequency stage, fixed band control, second smoothing
-giHighSlideFast = 0.005      ; high frequency stage, sliding band control, first smoothing
+; high frequency stage, sliding band control, first smoothing: feedback R x C of the control amplifier in the
+; Cat. 280 drawings, 82K x 100N, 43K x 100N and 33K x 100N for the stages at -30, -48 and -62 dB (the paper: about 5 ms)
+giHighSlideFast30 = 0.0082
+giHighSlideFast48 = 0.0043
+giHighSlideFast62 = 0.0033
 giHighSlideSlow = 0.08       ; high frequency stage, sliding band control, second smoothing
 giLowFixedSlow = 0.3         ; low frequency stage, fixed band control, second smoothing
 giLowSlideFast = 0.0075      ; low frequency stage, sliding band control, first smoothing
@@ -76,10 +78,10 @@ opcode Follow, k, kki
   xout kold + (ktarget - kold) * (1 - exp(-1 / (itime * kr)))
 endop
 
-; a suppressor charging an integrator through a diode: only upwards
-opcode Diode, k, kk
-  kcontrol, kovershoot xin
-  xout kcontrol + max(kovershoot - kcontrol, 0) * (1 - exp(-1 / (giCharge * kr)))
+; a suppressor charging an integrator through a diode: only upwards, with time constant icharge
+opcode Diode, k, kki
+  kcontrol, kovershoot, icharge xin
+  xout kcontrol + max(kovershoot - kcontrol, 0) * (1 - exp(-1 / (icharge * kr)))
 endop
 
 ; FET used as a variable resistor: conductance rises with control, stops at full on
@@ -161,17 +163,23 @@ opcode HighStage, a, akkkii
   kSelected = max(k(aMain), k(aPass))
   kOvershoot = max(Peak(aFixedBand) - kMC3 - giOver * ifixedlimit, 0)
   kNew Follow kFixedControl, kSelected, giHighFixedSlow
-  kFixedControl Diode kNew, kOvershoot
+  kFixedControl Diode kNew, kOvershoot, giChargeHF
 
   ; sliding band control: output minus fixed band signals, 10 kHz weighting, 5 ms then 80 ms (p. 110)
   ; the second subtraction is for the low level stage only ("LLS only" in Fig. 9, p. 109)
   aRest = aout - aHigh1600 - aFixedBand * ilowlevel
-  aWeighted zdf_1pole aRest, 10000, 1
-  aSlideMain Smooth max(abs(aWeighted) - a(kMC1), a(0)), giHighSlideFast
+  ; the weighting is a differentiator: C101 3N3 in front of IC101A with R104 51K in its feedback (Cat. 280 drawing,
+  ; same values in the three high frequency stages): gain 1 at 946 Hz and rising 6 dB per octave.
+  ; Here: the difference of two following samples, with the same gain at 10 kHz as the 10 kHz high-pass used before
+  ; (0.7071 there), so the thresholds keep their meaning
+  aPrevRest delay1 aRest
+  aWeighted = (aRest - aPrevRest) * 0.7071 / (2 * sin($M_PI * 10000 / sr))
+  ifast = (ithreshold == -30 ? giHighSlideFast30 : (ithreshold == -48 ? giHighSlideFast48 : giHighSlideFast62))
+  aSlideMain Smooth max(abs(aWeighted) - a(kMC1), a(0)), ifast
   kPrimary = max(Peak(aWeighted) - kMC2 - giOver * islidelimit, 0)               ; primary suppressor (pp. 110-111)
   kSecondary = max(Peak(aFixedBand) - kMC3 - giSecond * ifixedlimit, 0)          ; secondary suppressor (pp. 110-111)
   kNew Follow kSlideControl, k(aSlideMain), giHighSlideSlow
-  kSlideControl Diode kNew, max(kPrimary, kSecondary)
+  kSlideControl Diode kNew, max(kPrimary, kSecondary), giChargeHF
 
   xout aout * giStage
 endop
@@ -208,7 +216,7 @@ opcode LowStage, a, akkkkki
   aFixedHigh200 zdf_1pole aFixedBand, 200, 1
   kFixedPrimary = max(Peak(aFixedHigh200) - kMC7 - kMC8 - giOverLF * ifixedlimit, 0)
   kSecondary = max(Peak(aHigh200) - kMC6 - giSecond * ifixedlimit, 0)
-  anodeHigh200 zdf_1pole anode, 200, 1
+  anodeHigh200 zdf_1pole anode - aFixedBand, 200, 1   ; the output of the variable filter only, without the fixed band (p. 112)
   kSlidePrimary = max(Peak(anodeHigh200) - kMC7 - kMC8 - kMC5 - giOverLF * islidelimit, 0)
 
   ; low frequency overshoot suppressor: a pulse at the start of a loud bass sound
@@ -220,27 +228,20 @@ opcode LowStage, a, akkkkki
   kpulse = max(kpeak - k(aSlowPeak), 0) * ifixedlimit / (0.02 * kr)
 
   kNew Follow kFixedControl, kSelected, giLowFixedSlow
-  kNew Diode kNew, max(kFixedPrimary, kSecondary)
+  kNew Diode kNew, max(kFixedPrimary, kSecondary), giChargeLF
   kFixedControl = kNew + kpulse
 
-  ; sliding band control: output minus fixed band signal, 80 Hz weighting, 7.5 ms then 150 ms (p. 112)
+  ; sliding band control: output minus fixed band signal, 78 Hz high-pass weighting, 7.5 ms then 150 ms (p. 112)
   aRest = aout - aLow400
-  aWeightedSlide zdf_1pole aRest, 80
+  ; Cat. 280 drawing, IC201A: input C201 100N, feedback R202 620K with C202 3N3 in parallel: a high-pass at
+  ; 1 / (2 pi 620K 3.3N) = 77.8 Hz (the drawing's gain of 30 is left out, as for the high stages)
+  aWeightedSlide zdf_1pole aRest, 77.8, 1
   aSlideMain Smooth max(abs(aWeightedSlide) - a(kMC4), a(0)), giLowSlideFast
   kNew Follow kSlideControl, k(aSlideMain), giLowSlideSlow
-  kNew Diode kNew, max(kSlidePrimary, kSecondary)
+  kNew Diode kNew, max(kSlidePrimary, kSecondary), giChargeLF
   kSlideControl = kNew + kpulse
 
   xout aout * giStage
-endop
-
-; ---- limiter, used on each of the six signals before they are added (not in the paper) ----
-; iknee in dB against the Dolby level. compress2 counts 0.31 dB below full scale as its 0, hence the 0.31.
-opcode StageLimit, a, ai
-  ain, iknee xin
-  ik = iknee + 20 * log10(giRef) - 0.31
-  aout compress2 ain, abs(ain), -90, ik, ik, giLimRatio, giLimAttack, giLimRelease, giLook
-  xout aout
 endop
 
 ; ---- Fig. 1, p. 101: the whole recording half ----
@@ -264,34 +265,24 @@ opcode Record, a, a
   aHigh40 butterhp aTopCut, 40
   askewed = aHigh40 + (aTopCut - aHigh40) * ampdb(-25)
 
-  aSkewedMC delay askewed, 2 * giLook      ; same time as aPrevSum, which is 2 lookaheads late
-  kMC1, kMC2, kMC3, kMC4, kMC5, kMC6, kMC7, kMC8 ModulationControl aPrevSum, aSkewedMC
+  kMC1, kMC2, kMC3, kMC4, kMC5, kMC6, kMC7, kMC8 ModulationControl aPrevSum, askewed
 
   ; three stage levels, high level first (thresholds p. 106). A high and a low stage work side by side.
   aHigh1 HighStage askewed, kMC1, kMC2, kMC3, -30, 0      ; high level stage
   aLow1 LowStage askewed, kMC4, kMC5, kMC6, kMC7, kMC8, -30
-  aHigh1 StageLimit aHigh1, giStageKnee
-  aLow1 StageLimit aLow1, giStageKnee
-  aSkewedLate StageLimit askewed, giStageKnee             ; the main signal has the same limiter
-  aSum1 = aSkewedLate + aHigh1 + aLow1                    ; each limiter delays by giLook, so from here on everything is one giLook later
+  aSum1 = askewed + aHigh1 + aLow1
   aHigh2 HighStage aSum1, kMC1, kMC2, kMC3, -48, 0        ; mid level stage
   aLow2 LowStage aSum1, kMC4, kMC5, kMC6, kMC7, kMC8, -48
-  aHigh2 StageLimit aHigh2, giStageKnee
-  aLow2 StageLimit aLow2, giStageKnee
-  aSum1Late delay aSum1, giLook
-  aPrevSum = aSum1Late + aHigh2 + aLow2
+  aPrevSum = aSum1 + aHigh2 + aLow2
   aHigh3 HighStage aPrevSum, kMC1, kMC2, kMC3, -62, 1     ; low level stage, high frequencies only
-  aHigh3 StageLimit aHigh3, giStageKnee
 
   ; stage signal combiner and antisaturation (Fig. 1, p. 101; section 2.7, p. 106)
-  acombinedIn = aSum1Late + aHigh2
-  acombined delay acombinedIn, giLook
-  aLow2Late delay aLow2, giLook
+  acombined = aSum1 + aHigh2
   aLow7k zdf_1pole acombined, 7000
   acombined = aLow7k + (acombined - aLow7k) * ampdb(-6)
   aLow60 zdf_1pole acombined, 60
   acombined = acombined - aLow60 * (1 - ampdb(-6))
-  xout acombined + aLow2Late + aHigh3
+  xout acombined + aLow2 + aHigh3
 endop
 
 ; ---- limiter on the output, after the sum (not in the paper) ----
@@ -300,8 +291,7 @@ opcode MasterLimit, aa, aa
   ; one detector for both channels, so the stereo image does not move
   adet max abs(aL), abs(aR)
   ; threshold 0 dBFS: compress2 counts 0.31 dB below full scale as its 0, so the knee is -0.31
-  ; ratio 8; attack and release are the same as in the six limiters
-  ; before the sum (giLimAttack, giLimRelease); gate -90 (off), lookahead 5 ms (delays the sound)
+  ; ratio 8; gate -90 (off), lookahead 5 ms (delays the sound)
   aL compress2 aL, adet, -90, -0.31, -0.31, 8, giLimAttack, giLimRelease, 0.005
   aR compress2 aR, adet, -90, -0.31, -0.31, 8, giLimAttack, giLimRelease, 0.005
   xout aL, aR

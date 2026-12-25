@@ -43,7 +43,7 @@ output is a stereo 32-bit float WAV at the sample rate of the input.
 
 | Option | What it does |
 |---|---|
-| `--limit` | a limiter in Csound (`compress2`) on the output turns down the peaks above 0 dBFS (8:1, same attack and release as the six limiters before the sum). Not part of SR |
+| `--limit` | a limiter in Csound (`compress2`) on the output turns down the peaks above 0 dBFS (8:1, attack 20 microseconds, release 150 ms). Not part of SR |
 | `--fast` | 10 samples per block, faster but sounds different (see below) |
 | `--giM` | strength of the modulation control signals: 0.1, 0.2, 0.3, 0.4, 0.5 or 0.6. Default 0.2. Higher keeps more boost next to loud sounds, and makes more sound that is not in the input (`NOTES.md`) |
 
@@ -95,21 +95,14 @@ those of the journal.
 The output is the sum of six signals (Fig. 1, p. 101): the main signal and the outputs of the
 five stages. This is what each of them gets before and during the sum, as in `sr-record.csd`:
 
-| # | Signal | Gain applied | Limiter | Filters applied | Delay |
-|---|---|---|---|---|---|
-| 1 | Main signal | none, it goes in at its own level | yes (`StageLimit`) | Skewing: 12 kHz low-pass, so above 12 kHz it is -35 dB; 40 Hz high-pass, so below 40 Hz it is -25 dB. Then the combiner antisaturation: -6 dB above 7 kHz and -6 dB below 60 Hz. | limiter 1 ms, plain delay 1 ms before the 2nd stage adder, plain delay 1 ms before the final sum: 3 ms |
-| 2 | High 1 (-30) | x1.60 (`giStage`) | yes | Input: 800 Hz and 400 Hz high-pass. Then the fixed and sliding band network. Output: 400 Hz filter. Then the same antisaturation as the main signal. | same as the main signal: 3 ms |
-| 3 | Low 1 (-30) | x1.60 | yes | Fixed and sliding band network, with a simulated inductor. Output: 800 Hz low-pass. Then the same antisaturation. | same as the main signal: 3 ms |
-| 4 | High 2 (-48) | x1.60 | yes | Same filters as high 1. Then the same antisaturation. | its input is 1 ms late; limiter 1 ms, plain delay 1 ms before the final sum: 3 ms |
-| 5 | Low 2 (-48) | x1.60 | yes | Same filters as low 1. No antisaturation: it is added after the combiner filters. | its input is 1 ms late; limiter 1 ms, plain delay 1 ms before the final sum: 3 ms |
-| 6 | High 3 (-62) | x1.60 | yes | Same filters as high 1. No antisaturation. | its input (the 2nd stage adder) is 2 ms late; limiter 1 ms: 3 ms |
-
-The limiter is `compress2` with the same settings on all six: threshold -3 dBFS, ratio 100:1, attack 20 microseconds,
-release 150 ms, lookahead 1 ms (`giStageCeiling`, `giLimRatio`, `giLimAttack`, `giLimRelease`, `giLook`). The
-lookahead delays the signal it works on by 1 ms. That is where the delay comes from, so every signal arrives at the sum
-3 ms late, and the input of stage 2 (1 ms late) and of stage 3 (2 ms late) are late by the same amount. The
-modulation control gets the main signal delayed by 2 ms, so it lines up with the 2nd stage adder. The limiters are
-not in the paper. `sr-record.sh` cuts the 3 ms off the start of its output.
+| # | Signal | Gain applied | Filters applied |
+|---|---|---|---|
+| 1 | Main signal | none, it goes in at its own level | Skewing: 12 kHz low-pass, so above 12 kHz it is -35 dB; 40 Hz high-pass, so below 40 Hz it is -25 dB. Then the combiner antisaturation: -6 dB above 7 kHz and -6 dB below 60 Hz. |
+| 2 | High 1 (-30) | x1.60 (`giStage`) | Input: 800 Hz and 400 Hz high-pass. Then the fixed and sliding band network. Output: 400 Hz filter. Then the same antisaturation as the main signal. |
+| 3 | Low 1 (-30) | x1.60 | Fixed and sliding band network, with a simulated inductor. Output: 800 Hz low-pass. Then the same antisaturation. |
+| 4 | High 2 (-48) | x1.60 | Same filters as high 1. Then the same antisaturation. |
+| 5 | Low 2 (-48) | x1.60 | Same filters as low 1. No antisaturation: it is added after the combiner filters. |
+| 6 | High 3 (-62) | x1.60 | Same filters as high 1. No antisaturation. |
 
 `giStage` is `ampdb(8.3) - 1`. The stage output is added to a signal that already contains
 its band, so adding 1.60 times the band gives the boost of 8.3 dB in that band (the paper says
@@ -191,7 +184,6 @@ and the open fault are in [NOTES.md](NOTES.md).
 | Modulation control strengths, MC1 to MC8 | 0.2 for all | `giM` |
 | Values of the two all-pass networks (paths MC1 and MC4, Fig. 8, p. 108) | left out | |
 | Overshoot thresholds | 16 dB and 26 dB above the stage threshold (the paper says "about 10 dB" for the first) | `giOver`, `giSecond` |
-| Charge time of the overshoot suppressors | 1 ms | `giCharge` |
 | Exact boost of one stage (the paper says "somewhat over 8 dB") | 8.3 dB | `giStage` |
 | Low-frequency overshoot suppressor: gain and pulse size | 10 and 1 | in `LowStage` |
 | Low-frequency secondary suppressor: amplification and limit (the paper says it has both; the code has neither) | left out | |
@@ -199,14 +191,16 @@ and the open fault are in [NOTES.md](NOTES.md).
 | Overall level correction in the combiner (the paper says "about 1 dB", not which way) | left out | |
 | Diodes that speed up the recovery of the controls (no values) | left out | |
 | Antisaturation shelves: exact corners and depth | 7 kHz and 60 Hz, -6 dB | in `Record` |
-| Smoothing times and 10 kHz weighting of each stage (they differ, says the paper) | one value for all stages | in `HighStage`, `LowStage` |
+| Smoothing times and weighting filters of each stage's control circuits (they differ, says the paper) | taken from the Cat. 280 drawings for the sliding band control (weighting filter, first smoothing time); one value for all stages for the rest, not compared with the drawings yet | in `HighStage`, `LowStage` |
 
 ### What would help
 
 1. **Measurements from a real SR encoder** (no need to open anything): a digital
    recording of what went in and what came out, with the level of the Dolby tone.
    The test tones in `sr-record-check.py` would be ideal.
-2. **A schematic** of an SR module (Cat. 280, 300, 350 or 431) with component values.
+2. **The FET law of an SR module** (Cat. 280, 300, 350 or 431): the FET type's numbers and
+   the values of the resistors that are "adjusted on test" in the Cat. 280 drawings (they
+   set the law). The rest of the schematic is known from the Cat. 280 drawings.
 3. **Sharp photos of both sides of an SR card**, where part numbers, resistor colours
    and capacitor markings can be read.
 
@@ -240,6 +234,21 @@ copyright. A link to the document is enough.
   - For the low frequency stages, a transient detector (3 kHz high-pass, rectifier, two
     differentiators of about 15 microseconds, 30 ms peak hold) opposes the low frequency
     suppressor.
+- **The Cat. 280 service drawings** (Ray Dolby papers, Stanford; four sheets, all read by
+  eye on 2026-12-25; the drawings are copyrighted and are not in this repository) give the
+  real component values of the interface board and of the five stage cards. Taken from them:
+  - the sliding band control weighting of the three high frequency stages is a differentiator
+    (3N3 in front of the amplifier, 51K in its feedback: gain 1 at 946 Hz, rising 6 dB per
+    octave), not a 10 kHz high-pass;
+  - the one of the low frequency stages is a high-pass at 78 Hz (100N in front, 620K with 3N3
+    in the feedback), not an 80 Hz low-pass;
+  - the first smoothing of the high frequency sliding band control is 8.2, 4.3 and 3.3 ms in
+    the -30, -48 and -62 dB stages (the paper: "about 5 ms"); the low frequency stages have
+    7.5 ms, as in the code.
+
+  They do not give the FET law: the jumper resistors that set it are marked "adjusted on test".
+  The drivers do show a 4.7 V zener clamp, and the gate stays near -2.4 to -2.5 V over the
+  whole test range, so the real law is steep near the threshold. The notes are in `NOTES.md`.
 - **The B-type patent, US Re. 28,426,** shows a sliding band circuit with values. The
   sliding band formula in the code has the same response as that kind of circuit
   (checked numerically). SR's own values are not there.
