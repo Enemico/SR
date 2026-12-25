@@ -1,8 +1,8 @@
 #!/bin/sh
 # Used to show how high each of the six signals goes before they are added, and the sum, for the four sudden sounds of
 # sr-sudden-in-csound.sh (5 kHz and 10 kHz tone, quiet then loud; 808 and 909 style kick). The highest absolute sample of each
-# is printed in dBFS: main signal, high 1, low 1, high 2, low 2, high 3, and the sum. In a csd with the six limiters the values
-# are taken after the limiters (what is added), in one without them before the sum.
+# is printed in dBFS: main signal, high 1, low 1, high 2, low 2, high 3, and the sum. The values are taken before the sum.
+# (The code has no limiters on the six signals now; an old csd that has them gives the values after the limiters.)
 # Usage: sr-stage-levels-in-csound.sh file.csd        (the csd is only read; try it on the repo csd and on git HEAD's)
 set -eu
 csd=$1

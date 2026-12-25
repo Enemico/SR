@@ -214,10 +214,11 @@ opcode LowStage, a, akkkkki
   kSelected = max(k(aMain), k(aPass))
 
   ; overshoot suppressors (Fig. 11, p. 113; text pp. 112 and 114)
-  aFixedHigh200 zdf_1pole aFixedBand, 200, 1
+  aFixedHigh200 zdf_1pole aLow800, 200, 1             ; after the 800 Hz filter, like the sliding band tap below
   kFixedPrimary = max(Peak(aFixedHigh200) - kMC7 - kMC8 - giOverLF * ifixedlimit, 0)
   kSecondary = max(Peak(aHigh200) - kMC6 - giSecond * ifixedlimit, 0)
-  anodeHigh200 zdf_1pole anode - aFixedBand, 200, 1   ; the output of the variable filter only, without the fixed band (p. 112)
+  anodeLow800 zdf_1pole anode - aFixedBand, 800       ; the 800 Hz output filter (Cat. 280 sheet 4: 200K x 1N0), so a steady high tone is not seen
+  anodeHigh200 zdf_1pole anodeLow800, 200, 1          ; the output of the variable filter only, without the fixed band (p. 112)
   kSlidePrimary = max(Peak(anodeHigh200) - kMC7 - kMC8 - kMC5 - giOverLF * islidelimit, 0)
 
   ; low frequency overshoot suppressor: a pulse at the start of a loud bass sound

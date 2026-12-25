@@ -1,5 +1,5 @@
 #!/bin/sh
-# Used to compare the code before the six limiters (git HEAD) with the code now, on real songs, with --fast.
+# Used to compare the last committed code (git HEAD) with the code in the working folder, on real songs, with --fast.
 # For each song: a 60 s piece starting at 60 s is cut out (lowered to -1 dBFS if it is louder, since lossy files can go over
 # full scale), run through sr-record.sh --fast of git HEAD and of the working folder, and the highest sample of each
 # result (left channel, dBFS) and the number of samples above full scale (counted in Csound by sr-count-over.sh) are printed.

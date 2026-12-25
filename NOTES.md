@@ -384,6 +384,24 @@ Three values were put into the code one after the other (branch `stanford`), eac
 | and high stages: first sliding smoothing 8.2, 4.3 and 3.3 ms, not 5 ms | 2.44 | 10.6 |
 | and high stages: fixed band first smoothing 8.2 ms (82K x 100N), not 15 ms | 2.44 | 9.3 |
 | and the low side of the spectral skewing is the drawing's network, not a 40 Hz high-pass with a -25 dB floor | 2.58 | 11.0 |
+| and the LF suppressors listen after the stage's 800 Hz filter (sliding band tap, then the fixed band tap) | 2.29 then 2.33 | 8.8 then 13.5 |
+
+Why: since the suppressor charge time went from 1 ms to 10 and 22 microseconds, a loud 3 kHz tone made the LF
+suppressors act on every wave (the taps were before the 800 Hz filter) and took the boost off a 200 Hz probe
+(13.7 before, 3.4 after the charge change, against 13.5 in the paper). With both taps after the 800 Hz filter the
+row is 9.6 (3 kHz tone at 0 dB, 200 Hz probe) and the 1 kHz probe is 6.0 (paper 6.0). The row with a loud 200 Hz tone
+and a 60 Hz probe swings (it was +11.0, then -1.0 with only the first tap moved, then +13.5), so that row is
+not a measure of this change.
+
+`giV` (control above threshold that turns the FET fully on), measured with the Csound check on the code above:
+10 (now) 2.33 / 13.5; 3: 2.22 / 8.2; 30: 2.54 / 11.6. The rows of a loud 600 Hz tone alone (fig12), which are 2 to 4 dB
+too high at high levels, move by less than 1 dB with it, so `giV` is not the cause. The differences are in the swinging rows
+(60 Hz probe next to a loud 200 Hz tone: +8.2 / +13.5 / +11.6). Left at 10.
+
+`giG` again, on the code above (800 Hz tone at 0 dB, first low stage; swing = how far the fixed control moves after 1 s):
+300 (now): check 2.33 / 13.5, swing +-0.005; 600: 2.19 / 8.9, swing +-0.06; 1000: 2.03 / 6.3, swing +-0.08, the sliding
+control swings by +-0.3; 3000: 3.17 / 31.7. With the suppressor taps after the 800 Hz filter the swing at 300 is much smaller
+than before (+-0.04 earlier). The loud 600 Hz tone rows (fig12) do not change with `giG` either. Left at 300.
 
 The skewing network (sheet 1, IC702A is only a follower) was worked out with `~/claude/scripts/sr-skewing-response.pl`:
 the 12 kHz low-pass and its -35 dB floor are as in the code; the low side has two zeros at 10.6 Hz and two poles at 41.6 Hz
