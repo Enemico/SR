@@ -5,6 +5,7 @@
 # their state from the first sample to the last.
 # Usage: sr-record.sh [--fast] [--limit] [--giM 0.1 to 0.6] file [more files]
 #   writes file-rec.wav next to each input, at the sample rate of the input.
+#   If that file exists, the new one is called file-rec-v2.wav, then -v3 and so on.
 #   The options used are added to the name, for example file-rec-fast-limit-giM0.4.wav
 #   --fast:  10 samples per block instead of 1. Much faster, sounds different.
 #   --limit: a limiter on the output turns down the peaks above 0 dBFS (8:1). Not part of SR.
@@ -41,7 +42,12 @@ sed -n '/^<CsInstruments>/,/^<\/CsInstruments>/{/CsInstruments>/!p}' "$here/sr-r
 
 for in in "$@"; do
     out="${in%.*}-rec$fast_name$limit_name$gim_name.wav"
-    [ -e "$out" ] && { echo "skipped, already exists: $out"; continue; }
+    # a file with this name exists: add a version number (-v2, -v3, ...), never overwrite it
+    version=1
+    while [ -e "$out" ]; do
+        version=$((version + 1))
+        out="${in%.*}-rec$fast_name$limit_name$gim_name-v$version.wav"
+    done
     rate=$(ffprobe -v error -show_entries stream=sample_rate -of csv=p=0 "$in")
     ffmpeg -v error -y -i "$in" -af "volume=${gain}dB" -ac 2 -c:a pcm_f32le "$work/in.wav"
     secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$work/in.wav")
